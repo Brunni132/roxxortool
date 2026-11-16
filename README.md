@@ -67,6 +67,7 @@ This tool focuses on very basic functionality that is usually not covered by oth
 - 
 - `disableWinKey`: If set to non-zero, disables the Windows key but only for a short press; still allows it to open if the following char is pressed along it (key code is the value of disableWinKey -> example 32 means you need to press win+space and the start menu will show).
 - `disableCopilotKey`: if set to true, replaces the Copilot (dedicated key) by a right Ctrl key.
+- `alternateWinKey`: If set to non-zero, the code of a key which will trigger the windows menu (ex. 129 = F18).
 
 Additional (not as good, please shout out if you use them else I might remove them in the future):
 

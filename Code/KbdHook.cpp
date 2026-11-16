@@ -138,6 +138,11 @@ static void saveRegistryBackedVars() {
 	}
 }
 
+static void showStartMenu() {
+	HWND hwnd = FindWindow("Shell_TrayWnd", NULL);
+	SendMessage(hwnd, WM_SYSCOMMAND, SC_TASKLIST, 0);
+}
+
 #include "KbdHook_legacy.hpp"
 
 static HHOOK g_hHook;
@@ -549,6 +554,11 @@ LRESULT CALLBACK LowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam) {
 		}
 	}
 
+	if (wParam == WM_KEYDOWN && nKey == config.alternateWinKey && config.alternateWinKey != 0) {
+		showStartMenu();
+		return 1;
+	}
+
 	// Extra responsive version (shows win menu on key down)
 	if (config.disableWinKey && !shiftPressed() && !altPressed() && !ctrlPressed()) {
 		static bool eatNextWinKey = true;
@@ -557,8 +567,7 @@ LRESULT CALLBACK LowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam) {
 		if (winPressed() && !isWinKey) {
 			if (nKey == config.disableWinKey) {
 				if (wParam == WM_KEYDOWN) {
-					HWND hwnd = FindWindow("Shell_TrayWnd", NULL);
-					SendMessage(hwnd, WM_SYSCOMMAND, SC_TASKLIST, 0);
+					showStartMenu();
 				}
 				return 1;
 			}

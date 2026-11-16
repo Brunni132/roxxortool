@@ -59,7 +59,8 @@ void Config::process(ProcessContext& context, JsonNode *obj, JsonWriterNode *ser
 		|| DEFINE_PROPERTY(disableCapsLock, false)
 		|| DEFINE_PROPERTY(processAltTabWithMouseButtonsEvenFromRdp, false)
 		|| DEFINE_PROPERTY(disableWinKey, 0)
-		|| DEFINE_PROPERTY(disableCopilotKey, false);
+		|| DEFINE_PROPERTY(disableCopilotKey, false)
+		|| DEFINE_PROPERTY(alternateWinKey, 0);
 
 	if (obj && !success) {
 		context.errors.push_back(string("Unrecognized entry ") + obj->key);

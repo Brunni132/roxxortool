@@ -70,6 +70,7 @@ struct Config: public RefClass {
 	// If set to non-zero, disables the win key but only for a short press, still allows it to open if the following char (key code is the value of disableWinKey) is pressed along with it
 	int disableWinKey;
 	bool disableCopilotKey; // left win + left shift + F23
+	int alternateWinKey;
 
 	// in milliseconds; 0 = disable
 	int autoApplyGammaCurveDelay;
