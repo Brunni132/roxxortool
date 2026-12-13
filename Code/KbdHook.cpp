@@ -7,6 +7,7 @@
 #include "Main.h"
 #include "Monitor.h"
 #include "WindowsExplorer.h"
+#include "VirtualDesktop.h"
 #include "Utilities.h"
 #include "StatusWindow.h"
 //#include "DisableAnimationsForWinTab.h"

@@ -297,6 +297,7 @@
     <ClCompile Include="TaskManager.SameThread.cpp" />
     <ClCompile Include="Utilities.cpp" />
     <ClCompile Include="StatusWindow.cpp" />
+    <ClCompile Include="VirtualDesktop.cpp" />
     <ClCompile Include="WindowsExplorer.cpp" />
     <ClCompile Include="WMI.cpp" />
   </ItemGroup>
@@ -316,6 +317,7 @@
     <ClInclude Include="TaskManager.h" />
     <ClInclude Include="Utilities.h" />
     <ClInclude Include="StatusWindow.h" />
+    <ClInclude Include="VirtualDesktop.h" />
     <ClInclude Include="WindowsExplorer.h" />
     <ClInclude Include="WMI.h" />
   </ItemGroup>
