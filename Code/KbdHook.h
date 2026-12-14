@@ -3,6 +3,7 @@
 
 namespace KbdHook {
 	void start();
+	void refresh();
 	void terminate();
 }
 

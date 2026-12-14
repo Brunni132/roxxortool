@@ -57,7 +57,7 @@ struct Config: public RefClass {
 	bool winSSuspendsSystem;
 	bool doNotUseWinSpace;
 	bool internationalUsKeyboardForFrench;
-	bool processAltTabWithMouseButtonsEvenFromRdp;
+	bool detectRdp;
 	// Toggle hidden folder view in explorer by pressing Ctrl+H
 	bool toggleHideFolders;
 	// Start screensaver using Insert key

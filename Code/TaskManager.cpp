@@ -1,4 +1,6 @@
 #include "Precompiled.h"
+#include "KbdHook.h"
+#include "MouseHook.h"
 
 using namespace std;
 using namespace TaskManager;
@@ -37,17 +39,36 @@ static DWORD WINAPI ActionWorkerThread(LPVOID lpParam) {
 	return 0;
 }
 
-bool TaskManager::IsBeingRemoteDesktopd() {
-	char className[128];
-	HWND hWnd = GetForegroundWindow();
+static HWINEVENTHOOK foregroundHook;
+static bool remoteDesktopActive;
+
+static bool isRemoteWindow(HWND hWnd) {
+	char className[128] = {};
 	GetClassName(hWnd, className, numberof(className));
 	// TODO: il faut afficher une fenêtre (comme celle du Brightness) et lui donner le focus, alors le Ctrl+Alt+Tab marchera.
 	return !strcmp(className, "TV_CClientWindowClass")
-		|| !strcmp(className, "RustdeskMultiWindow")
-		|| GetSystemMetrics(SM_REMOTESESSION);
+		|| !strcmp(className, "RustdeskMultiWindow");
+}
+
+static void CALLBACK foregroundChanged(HWINEVENTHOOK, DWORD, HWND hWnd, LONG, LONG, DWORD, DWORD) {
+	const bool remoteWindow = isRemoteWindow(hWnd);
+	remoteDesktopActive = remoteWindow || GetSystemMetrics(SM_REMOTESESSION);
+	if (remoteWindow) {
+		KbdHook::refresh();
+		MouseHook::refresh();
+	}
+}
+
+bool TaskManager::IsBeingRemoteDesktopd() {
+	if (!foregroundHook) return isRemoteWindow(GetForegroundWindow()) || GetSystemMetrics(SM_REMOTESESSION);
+	return remoteDesktopActive;
 }
 
 void TaskManager::init() {
+	foregroundHook = SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND,
+		NULL, foregroundChanged, 0, 0, WINEVENT_OUTOFCONTEXT);
+	remoteDesktopActive = isRemoteWindow(GetForegroundWindow()) || GetSystemMetrics(SM_REMOTESESSION);
+
 	assert(!hThread);           // Already inited
 	exitRequested = false;
 
@@ -62,6 +83,7 @@ void TaskManager::init() {
 }
 
 void TaskManager::terminate() {
+	if (foregroundHook) UnhookWinEvent(foregroundHook);
 	exitRequested = true;
 	SetEvent(hQueueReadyEvent);
 	WaitForSingleObject(hThread, INFINITE);

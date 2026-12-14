@@ -74,7 +74,9 @@ LRESULT CALLBACK LowLevelMouseProc_AltTab(int nCode, WPARAM wParam, LPARAM lPara
 	}
 
 	if (config.altTabWithMouseButtons && nCode >= 0 && (wParam == WM_XBUTTONDOWN || wParam == WM_XBUTTONUP)) {
-		if (!config.processAltTabWithMouseButtonsEvenFromRdp && TaskManager::IsBeingRemoteDesktopd()) return CallNextHookEx(NULL, nCode, wParam, lParam);
+		if (TaskManager::IsBeingRemoteDesktopd()) {
+			// TODO move the focus on a window in order to do alt-tab
+		}
 
 		MSLLHOOKSTRUCT *mllStruct = (MSLLHOOKSTRUCT*)lParam;
 		static bool isDown = false;
@@ -186,9 +188,13 @@ LRESULT CALLBACK LowLevelMouseProc_AltTab(int nCode, WPARAM wParam, LPARAM lPara
 	return CallNextHookEx(NULL, nCode, wParam, lParam);
 }
 
+void MouseHook::refresh() {
+	if (hHook) installHook(hHook, WH_MOUSE_LL, LowLevelMouseProc_AltTab);
+}
+
 void MouseHook::start() {
 	if (config.altTabWithMouseButtons /*|| config.startScreenSaverWithInsert*/) {
-		hHook = SetWindowsHookEx(WH_MOUSE_LL, LowLevelMouseProc_AltTab, GetModuleHandle(NULL), 0);
+		installHook(hHook, WH_MOUSE_LL, LowLevelMouseProc_AltTab);
 	}
 }
 

@@ -145,6 +145,15 @@ static void showStartMenu() {
 	SendMessage(hwnd, WM_SYSCOMMAND, SC_TASKLIST, 0);
 }
 
+static void focusTaskBar(std::function<void()> andRun) {
+	HWND hwnd = FindWindowW(L"Shell_TrayWnd", nullptr);
+	if (hwnd) {
+		SetForegroundWindow(hwnd);
+
+		TaskManager::RunLater(andRun, 20);
+	}
+}
+
 #include "KbdHook_legacy.hpp"
 
 static HHOOK g_hHook;
@@ -302,16 +311,11 @@ LRESULT CALLBACK LowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam) {
 	}
 
 	if (config.winEscToFocusTaskbar && isDown && winPressed() && nKey == VK_ESCAPE) {
-		HWND hwnd = FindWindowW(L"Shell_TrayWnd", nullptr);
-		if (hwnd) {
-			SetForegroundWindow(hwnd);
-
-			TaskManager::RunLater([=] {
-				kbddown(lWinPressed ? VK_LWIN : VK_RWIN, 0);
-				kbdpress(VK_ESCAPE, 0);
-			}, 20);
-			return 1;
-		}
+		focusTaskBar([=] {
+			kbddown(lWinPressed ? VK_LWIN : VK_RWIN, 0);
+			kbdpress(VK_ESCAPE, 0);
+		});
+		return 1;
 	}
 
 	// From there on, do not execute while in a remote desktop environment
@@ -681,10 +685,14 @@ static void cancelAllKeys() {
 	kbdup(VK_CAPITAL, 0); capsPressed = false;
 }
 
+void KbdHook::refresh() {
+	if (g_hHook) installHook(g_hHook, WH_KEYBOARD_LL, LowLevelKeyboardProc);
+}
+
 void KbdHook::start() {
 	loadRegistryBackedVars();
 	cancelAllKeys(); // can be useful in case the hook messed up something
-	g_hHook = SetWindowsHookEx(WH_KEYBOARD_LL, LowLevelKeyboardProc, GetModuleHandle(NULL), 0);
+	installHook(g_hHook, WH_KEYBOARD_LL, LowLevelKeyboardProc);
 	if (config.brightnessControl)
 		Monitor::init(config.autoApplyGammaCurveDelay);
 }
@@ -693,5 +701,6 @@ void KbdHook::terminate() {
 	if (config.brightnessControl)
 		Monitor::terminate();
 	UnhookWindowsHookEx(g_hHook);
+	g_hHook = NULL;
 	cancelAllKeys();
 }

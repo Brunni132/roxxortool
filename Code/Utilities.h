@@ -1,5 +1,10 @@
 #pragma once
 
+inline void installHook(HHOOK &hook, int type, HOOKPROC proc) {
+	if (hook) UnhookWindowsHookEx(hook);
+	hook = SetWindowsHookEx(type, proc, GetModuleHandle(NULL), 0);
+}
+
 constexpr ULONG_PTR ROXXOR_KEY_MARKER = 0x52585852; // RXXR
 
 // Codes: https://www.win.tue.nl/~aeb/linux/kbd/scancodes-1.html or https://www.codeproject.com/Articles/7305/Keyboard-Events-Simulation-using-keybd-event-funct
