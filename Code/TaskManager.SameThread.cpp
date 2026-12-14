@@ -25,8 +25,7 @@ struct TaskInfo {
 	}
 };
 
-static list<function<void()>> queue;
-static int eventId = 0x2000;
+static map<UINT_PTR, function<void()>> timerCallbacks;
 static bool lockOnNextAction = false;
 // Timer event ID => task ID
 static map<UINT_PTR, NamedTask> eventIdsToTaskId;
@@ -34,16 +33,18 @@ static map<UINT_PTR, NamedTask> eventIdsToTaskId;
 static map<NamedTask, TaskInfo> taskIdsToInfo;
 
 void CALLBACK PerformOnTimer(HWND, UINT, UINT_PTR idEvent, DWORD) {
+	auto it = timerCallbacks.find(idEvent);
+	if (it == timerCallbacks.end()) return;
+
 	KillTimer(NULL, idEvent);
-	if (!queue.empty()) {
-		queue.front()();
-		queue.pop_front();
-	}
+	function<void()> callback = move(it->second);
+	timerCallbacks.erase(it);
+	callback();
 }
 
 void TaskManager::RunLaterOnSameThread(function<void()> code, int delayMs) {
-	queue.push_back(code);
-	SetTimer(NULL, eventId++, delayMs, PerformOnTimer);
+	UINT_PTR idEvent = SetTimer(NULL, 0, delayMs, PerformOnTimer);
+	if (idEvent) timerCallbacks.emplace(idEvent, move(code));
 }
 
 void CALLBACK PerformNamedOnTimer(HWND, UINT, UINT_PTR idEvent, DWORD) {

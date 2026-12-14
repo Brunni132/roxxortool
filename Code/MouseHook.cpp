@@ -43,17 +43,15 @@ LRESULT CALLBACK LowLevelMouseProc_AltTab(int nCode, WPARAM wParam, LPARAM lPara
 	}
 
 	if (config.altTabWithMouseButtons && (wParam == WM_XBUTTONDOWN || wParam == WM_XBUTTONUP)) {
-		if (TaskManager::IsBeingRemoteDesktopd()) {
-			// TODO move the focus on a window in order to do alt-tab
-		}
-
 		bool isGoingDown = wParam == WM_XBUTTONDOWN, isGoingUp = wParam == WM_XBUTTONUP;
 		int button = mllStruct->mouseData >> 16;
 
 		if (button & XBUTTON2) {
 			if (isGoingDown) {
+				// TODO: unfortunately that won't work with some clients like Chrome Remote Desktop.
+				// We might want to see if raw input sees those events (https://learn.microsoft.com/en-us/windows/win32/inputdev/about-raw-input)
+				// Note that raw events cannot be modified so it wouldn't replace the mouse/keyboard hooks.
 				if (KbdHook::ctrlDown()) {
-					// TODO: documentation: ctrl+XBUTTON2 with altTabWithMouseButtons => Win+Tab
 					TaskManager::RunLaterOnSameThread(Desktop::ShowTaskView);
 					return 1;
 				}

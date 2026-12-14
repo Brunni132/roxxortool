@@ -42,15 +42,20 @@ static DWORD WINAPI ActionWorkerThread(LPVOID lpParam) {
 static HWINEVENTHOOK foregroundHook;
 static bool remoteDesktopActive;
 
-static bool isRemoteWindow(const char* className) {
-	return !strcmp(className, "TV_CClientWindowClass")
-		|| !strcmp(className, "RustdeskMultiWindow");
+static bool isRemoteWindow(HWND hWnd, const char* className) {
+	if (!strcmp(className, "TV_CClientWindowClass") || !strcmp(className, "RustdeskMultiWindow")) return true;
+	if (!strcmp(className, "Chrome_WidgetWin_1")) {
+		char title[128] = {};
+		GetWindowText(hWnd, title, numberof(title));
+		return !strcmp(title, "Chrome Remote Desktop");
+	}
+	return false;
 }
 
 static bool isRemoteWindow(HWND hWnd) {
 	char className[128] = {};
 	GetClassName(hWnd, className, numberof(className));
-	return isRemoteWindow(className);
+	return isRemoteWindow(hWnd, className);
 }
 
 static void CALLBACK foregroundChanged(HWINEVENTHOOK, DWORD, HWND hWnd, LONG, LONG, DWORD, DWORD) {
@@ -64,7 +69,7 @@ static void CALLBACK foregroundChanged(HWINEVENTHOOK, DWORD, HWND hWnd, LONG, LO
 	printf("Switched to window: %s\n", className);
 #endif
 
-	const bool remoteWindow = isRemoteWindow(className);
+	const bool remoteWindow = isRemoteWindow(hWnd, className);
 	remoteDesktopActive = remoteWindow || GetSystemMetrics(SM_REMOTESESSION);
 	if (remoteWindow) {
 		KbdHook::refresh();

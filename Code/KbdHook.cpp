@@ -226,7 +226,8 @@ LRESULT CALLBACK LowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam) {
 			kbdup(VK_LSHIFT, VK_LSHIFT);
 
 			eatNextLwin = eatNextLshift = true;
-			kbddown(VK_RCONTROL, VK_RCONTROL);
+			// TODO: make this configurable (ex: "replaceCopilotKey": "rwin")
+			kbddown(VK_RWIN, VK_RWIN);
 			return 1;
 		}
 		else if (isUp && eatNextLshift && nKey == VK_LSHIFT) {
@@ -238,7 +239,7 @@ LRESULT CALLBACK LowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam) {
 			return 1;
 		}
 		else if (isUp && nKey == VK_F23) {
-			kbdup(VK_RCONTROL, VK_RCONTROL);
+			kbdup(VK_RWIN, VK_RWIN); // TODO: see above
 			return 1;
 		}
 	}
