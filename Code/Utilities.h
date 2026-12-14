@@ -9,7 +9,10 @@ constexpr ULONG_PTR ROXXOR_KEY_MARKER = 0x52585852; // RXXR
 
 template<size_t N>
 UINT MySendInput(INPUT(&&inputs)[N]) {
-	for (auto& input : inputs) input.ki.dwExtraInfo = ROXXOR_KEY_MARKER;
+	for (auto& input : inputs) {
+		if (input.type == INPUT_MOUSE) input.mi.dwExtraInfo = ROXXOR_KEY_MARKER;
+		else if (input.type == INPUT_KEYBOARD) input.ki.dwExtraInfo = ROXXOR_KEY_MARKER;
+	}
 	return SendInput(static_cast<UINT>(N), inputs, sizeof(INPUT));
 }
 

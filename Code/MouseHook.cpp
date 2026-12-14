@@ -7,29 +7,15 @@
 #include <CommCtrl.h>
 
 static HHOOK hHook;
-static vector<WPARAM> mouseEventsToIgnore;
-
-static void addForIgnore(WPARAM eventType) {
-	mouseEventsToIgnore.push_back(eventType);
-}
 
 static void cancelAltTab() {
 	kbdpress(VK_ESCAPE, 0);
 	// Avoid running on the same thread because it can cause lock up the OS for a while in case of delays in the processing
-	TaskManager::RunLater([=] {
-		INPUT input;
-		ZeroMemory(&input, sizeof(input));
-		input.type = INPUT_MOUSE;
-		input.mi.mouseData = XBUTTON2;
-		input.mi.dwFlags = MOUSEEVENTF_XDOWN;
-		addForIgnore(WM_XBUTTONDOWN);
-		SendInput(1, &input, sizeof(input));
-
-		input.mi.dwFlags = MOUSEEVENTF_XUP;
-		addForIgnore(WM_XBUTTONUP);
-		SendInput(1, &input, sizeof(input));
-		//extern void sendNextPageCommand();
-		//sendNextPageCommand();
+	TaskManager::RunLater([] {
+		MySendInput({
+			{ .type = INPUT_MOUSE, .mi = { .mouseData = XBUTTON2, .dwFlags = MOUSEEVENTF_XDOWN } },
+			{ .type = INPUT_MOUSE, .mi = { .mouseData = XBUTTON2, .dwFlags = MOUSEEVENTF_XUP } }
+		});
 	}, 20);
 }
 
@@ -48,54 +34,19 @@ static void showStickyAltTab() {
 	});
 }
 
-#ifdef _DEBUG
-static const char *buttonName(WPARAM wParam) {
-	switch (wParam) {
-		case WM_XBUTTONDOWN: return "WM_XBUTTONDOWN";
-		case WM_XBUTTONUP: return "WM_XBUTTONUP";
-		case WM_XBUTTONDBLCLK: return "WM_XBUTTONDBLCLK";
-		case WM_MOUSEWHEEL: return "WM_MOUSEWHEEL";
-		default: return "";
-	}
-}
-#endif
-
 LRESULT CALLBACK LowLevelMouseProc_AltTab(int nCode, WPARAM wParam, LPARAM lParam) {
-	// Unlike the keyboard hook, the mouse hook is called and processed properly even if MS TSC is the active window
-	// So we let the host do the job and ignore anything on the guest
-//	if (TaskManager::isBeingRemoteDesktopd && !config.processAltTabWithMouseButtonsEvenFromRdp) {
-//#ifdef _DEBUG
-//		printf("Ignoring mouse event because in remote desktop session\n");
-//#endif
-//		return CallNextHookEx(NULL, nCode, wParam, lParam);
-//	}
+	if (nCode != HC_ACTION) return CallNextHookEx(NULL, nCode, wParam, lParam);
 
-//#ifdef _DEBUG
-//	{
-//		MSLLHOOKSTRUCT *mllStruct = (MSLLHOOKSTRUCT*)lParam;
-//		bool injected = mllStruct->flags & LLMHF_INJECTED || mllStruct->flags & LLMHF_LOWER_IL_INJECTED;
-//		printf("Mouse%s, w=%llx (%s), for ignore=%zd\n", injected ? " (inj.)" : "", wParam, buttonName(wParam), mouseEventsToIgnore.size());
-//	}
-//#endif
-
-	// See if we should ignore the event
-	for (auto it = mouseEventsToIgnore.begin(); it != mouseEventsToIgnore.end(); ++it) {
-		if (*it == wParam) {
-#ifdef _DEBUG
-			MSLLHOOKSTRUCT *mllStruct = (MSLLHOOKSTRUCT*)lParam;
-			printf("Ignored event %s! (%d)\n", buttonName(wParam), GET_WHEEL_DELTA_WPARAM(mllStruct->mouseData));
-#endif
-			mouseEventsToIgnore.erase(it);
-			return CallNextHookEx(NULL, nCode, wParam, lParam);
-		}
+	const auto *mllStruct = reinterpret_cast<const MSLLHOOKSTRUCT *>(lParam);
+	if (mllStruct->dwExtraInfo == ROXXOR_KEY_MARKER) {
+		return CallNextHookEx(NULL, nCode, wParam, lParam);
 	}
 
-	if (config.altTabWithMouseButtons && nCode >= 0 && (wParam == WM_XBUTTONDOWN || wParam == WM_XBUTTONUP)) {
+	if (config.altTabWithMouseButtons && (wParam == WM_XBUTTONDOWN || wParam == WM_XBUTTONUP)) {
 		if (TaskManager::IsBeingRemoteDesktopd()) {
 			// TODO move the focus on a window in order to do alt-tab
 		}
 
-		MSLLHOOKSTRUCT *mllStruct = (MSLLHOOKSTRUCT*)lParam;
 		bool isGoingDown = wParam == WM_XBUTTONDOWN, isGoingUp = wParam == WM_XBUTTONUP;
 		int button = mllStruct->mouseData >> 16;
 
@@ -122,8 +73,7 @@ LRESULT CALLBACK LowLevelMouseProc_AltTab(int nCode, WPARAM wParam, LPARAM lPara
 		}
 	}
 
-	if (config.scrollAccelerationEnabled && nCode >= 0 && wParam == WM_MOUSEWHEEL) {
-		MSLLHOOKSTRUCT *mllStruct = (MSLLHOOKSTRUCT*)lParam;
+	if (config.scrollAccelerationEnabled && wParam == WM_MOUSEWHEEL) {
 		if (mllStruct->flags & LLMHF_INJECTED || mllStruct->flags & LLMHF_LOWER_IL_INJECTED) {
 			return CallNextHookEx(NULL, nCode, wParam, lParam);
 		}
