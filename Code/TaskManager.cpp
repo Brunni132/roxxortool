@@ -42,16 +42,29 @@ static DWORD WINAPI ActionWorkerThread(LPVOID lpParam) {
 static HWINEVENTHOOK foregroundHook;
 static bool remoteDesktopActive;
 
-static bool isRemoteWindow(HWND hWnd) {
-	char className[128] = {};
-	GetClassName(hWnd, className, numberof(className));
-	// TODO: il faut afficher une fenêtre (comme celle du Brightness) et lui donner le focus, alors le Ctrl+Alt+Tab marchera.
+static bool isRemoteWindow(const char* className) {
 	return !strcmp(className, "TV_CClientWindowClass")
 		|| !strcmp(className, "RustdeskMultiWindow");
 }
 
+static bool isRemoteWindow(HWND hWnd) {
+	char className[128] = {};
+	GetClassName(hWnd, className, numberof(className));
+	return isRemoteWindow(className);
+}
+
 static void CALLBACK foregroundChanged(HWINEVENTHOOK, DWORD, HWND hWnd, LONG, LONG, DWORD, DWORD) {
-	const bool remoteWindow = isRemoteWindow(hWnd);
+	char className[128] = {};
+	GetClassName(hWnd, className, numberof(className));
+	// There's a bug in Windows 11 (as of december 2026) where it will send the "alt+tab" window as active last, even though we've moved to the next window.
+	// We could also use SetWinEventHook(EVENT_SYSTEM_SWITCHEND, EVENT_SYSTEM_SWITCHEND, ...);
+	if (!strcmp(className, "XamlExplorerHostIslandWindow")) return;
+
+#ifdef _DEBUG
+	printf("Switched to window: %s\n", className);
+#endif
+
+	const bool remoteWindow = isRemoteWindow(className);
 	remoteDesktopActive = remoteWindow || GetSystemMetrics(SM_REMOTESESSION);
 	if (remoteWindow) {
 		KbdHook::refresh();

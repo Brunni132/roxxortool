@@ -1,8 +1,9 @@
 #include "Precompiled.h"
-#include "VirtualDesktop.h"
+#include "Desktop.h"
 
 #include <objectarray.h>
 #include <servprov.h>
+#include <shellapi.h>
 #include <wrl/client.h>
 
 namespace {
@@ -61,10 +62,29 @@ namespace {
 	}
 }
 
-void VirtualDesktop::SwitchToDesktop(int index) {
+void Desktop::ShowStartMenu() {
+	HWND hwnd = FindWindow("Shell_TrayWnd", NULL);
+	SendMessage(hwnd, WM_SYSCOMMAND, SC_TASKLIST, 0);
+}
+
+void Desktop::FocusTaskBar(std::function<void()> andRun) {
+	HWND hwnd = FindWindowW(L"Shell_TrayWnd", nullptr);
+	if (hwnd) {
+		SetForegroundWindow(hwnd);
+
+		TaskManager::RunLaterOnSameThread(andRun);
+	}
+}
+
+void Desktop::ShowTaskView() {
+	ShellExecuteW(nullptr, L"open", L"shell:::{3080F90E-D7AD-11D9-BD98-0000947B0257}",
+		nullptr, nullptr, SW_SHOWNORMAL);
+}
+
+void Desktop::SwitchToDesktop(int index) {
 	if (index >= 0) switchDesktop(index, 0);
 }
 
-void VirtualDesktop::SwitchToAdjacentDesktop(int direction) {
+void Desktop::SwitchToAdjacentDesktop(int direction) {
 	if (direction == -1 || direction == 1) switchDesktop(0, direction);
 }

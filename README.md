@@ -12,7 +12,8 @@ This tool focuses on very basic functionality that is usually not covered by oth
 	- `scrollAccelerationIntertia`: this sets the scroll rate necessary to accelerate the scrolling. The smaller the value, the less you'll see acceleration, and the quicker it will stop once you release it. You can build momentum by scrolling repeatedly with a higher value (> 50).
 	- `scrollAccelerationMaxScrollFactor`: limits the maximum scrolling rate.
 	- `scrollAccelerationSendMultipleMessages`: by default it uses the precise scrolling as offered by Windows, but you may set this to true to simulate an accelerated scroll by multiple simple scroll actions.
-- `altTabWithMouseButtons`: press the forward button on your mouse to open the app selector. Press for longer (200ms or more) to do a standard forward command.
+- `altTabWithMouseButtons`: press the forward button on your mouse to open the app selector. Press for longer (250ms or more) to do a standard forward command.
+	-> Press Ctrl and the forward mouse button to open the task switcher (Win+Tab) instead. Note that it works with TeamViewer and RustDesk, allowing you to "escape" the input focus to the guest.
 - `brightnessControl`: enables controlling the brightness of your screen through Ctrl+Win+F9 and F10. It can be used either for your internal panel (possibly replacing the manufacturer tool if it proves to be badly designed or a resource hog like often), either for your external screen. The screen affected by this command is the one on which the active window is. Note that this won't work on a TV since the DDC/CI protocol is not supported. It will work on most monitors though, but you might have to enable the DDC/CI option somewhere from the OSD to enable for that. Try it if the brightness is stuck to 0.
 	- Shift can be held to make smaller increments.
 	- Driven by `brightnessIncrementQuantity`, `forceReapplyGammaOnBrightnessChange`, `brightnessCacheDuration` (time in ms in which the brightness is kept in memory before querying again the panel's current brightness; this is useful if you use the adaptive display feature -- try setting it to 0 to see what I mean -- else I recommend you turn it to 0).
@@ -63,7 +64,7 @@ This tool focuses on very basic functionality that is usually not covered by oth
 	- Note that you may create your own layouts or customize it. Look at layoutTranslatorsRegister.
 - `disableCapsLock`: disable the normal operation of Caps Lock.
 - `capsPageControls`: allows to use Caps as an alternate Fn key. Then, you can use Caps+Up/Down to perform a PageUp / PageDown, and Caps+Left/Right to perform Home and End. Useful for some keyboards with unintuitive layouts, like Dell laptops.
-- 
+- `winEscToFocusTaskbar`: press Win+Esc to "take away" (escape) the focus of the current window (it will focus on the taskbar instead).
 - `disableWinKey`: If set to non-zero, disables the Windows key but only for a short press; still allows it to open if the following char is pressed along it (key code is the value of disableWinKey -> example 32 means you need to press win+space and the start menu will show).
 - `disableCopilotKey`: if set to true, replaces the Copilot (dedicated key) by a right Ctrl key.
 - `alternateWinKey`: If set to non-zero, the code of a key which will trigger the windows menu (ex. 129 = F18).

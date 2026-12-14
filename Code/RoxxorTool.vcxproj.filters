@@ -42,7 +42,7 @@
     <ClCompile Include="AudioMixer.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="VirtualDesktop.cpp">
+    <ClCompile Include="Desktop.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="WindowsExplorer.cpp">
@@ -95,7 +95,7 @@
     <ClInclude Include="AudioMixer.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="VirtualDesktop.h">
+    <ClInclude Include="Desktop.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="WindowsExplorer.h">

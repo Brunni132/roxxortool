@@ -1,7 +1,9 @@
 #include "Precompiled.h"
 #include "MouseHook.h"
+#include "KbdHook.h"
 #include "Config.h"
 #include "Utilities.h"
+#include "Desktop.h"
 #include <CommCtrl.h>
 
 static HHOOK hHook;
@@ -11,7 +13,7 @@ static void addForIgnore(WPARAM eventType) {
 	mouseEventsToIgnore.push_back(eventType);
 }
 
-static void cancelTaskView() {
+static void cancelAltTab() {
 	kbdpress(VK_ESCAPE, 0);
 	// Avoid running on the same thread because it can cause lock up the OS for a while in case of delays in the processing
 	TaskManager::RunLater([=] {
@@ -29,6 +31,21 @@ static void cancelTaskView() {
 		//extern void sendNextPageCommand();
 		//sendNextPageCommand();
 	}, 20);
+}
+
+static void showStickyAltTab() {
+	constexpr int cancelableAfterMs = 250;
+	TaskManager::RunNamedOnSameThread(TASKID_TASK_SWITCH, cancelableAfterMs, cancelAltTab, nullptr);
+	TaskManager::RunLaterOnSameThread([] {
+		MySendInput({
+			{ .type = INPUT_KEYBOARD, .ki = { .wVk = VK_LCONTROL } },
+			{ .type = INPUT_KEYBOARD, .ki = { .wVk = VK_LMENU } },
+			{ .type = INPUT_KEYBOARD, .ki = { .wVk = VK_TAB } },
+			{ .type = INPUT_KEYBOARD, .ki = { .wVk = VK_TAB, .dwFlags = KEYEVENTF_KEYUP } },
+			{ .type = INPUT_KEYBOARD, .ki = { .wVk = VK_LCONTROL, .dwFlags = KEYEVENTF_KEYUP } },
+			{ .type = INPUT_KEYBOARD, .ki = { .wVk = VK_LMENU, .dwFlags = KEYEVENTF_KEYUP } }
+			});
+	});
 }
 
 #ifdef _DEBUG
@@ -84,18 +101,18 @@ LRESULT CALLBACK LowLevelMouseProc_AltTab(int nCode, WPARAM wParam, LPARAM lPara
 
 		if (button & XBUTTON2) {
 			if (isGoingDown) {
-				const DWORD CLICK_TIME_FOR_TASK_SWITCHER = 250;
-				TaskManager::RunNamedOnSameThread(TASKID_TASK_SWITCH, CLICK_TIME_FOR_TASK_SWITCHER, cancelTaskView, nullptr);
-				TaskManager::RunLaterOnSameThread([] {
-					MySendInput({
-						{.type = INPUT_KEYBOARD, .ki = {.wVk = VK_LCONTROL}},
-						{.type = INPUT_KEYBOARD, .ki = {.wVk = VK_LMENU}},
-						{.type = INPUT_KEYBOARD, .ki = {.wVk = VK_TAB}},
-						{.type = INPUT_KEYBOARD, .ki = {.wVk = VK_TAB, .dwFlags = KEYEVENTF_KEYUP}},
-						{.type = INPUT_KEYBOARD, .ki = {.wVk = VK_LCONTROL, .dwFlags = KEYEVENTF_KEYUP}},
-						{.type = INPUT_KEYBOARD, .ki = {.wVk = VK_LMENU, .dwFlags = KEYEVENTF_KEYUP}}
-					});
-				});
+				if (KbdHook::ctrlDown()) {
+					// TODO: documentation: ctrl+XBUTTON2 with altTabWithMouseButtons => Win+Tab
+					TaskManager::RunLaterOnSameThread(Desktop::ShowTaskView);
+					return 1;
+				}
+
+				if (TaskManager::IsBeingRemoteDesktopd()) {
+					Desktop::FocusTaskBar(showStickyAltTab);
+				}
+				else {
+					showStickyAltTab();
+				}
 				return 1;
 			}
 			else if (isGoingUp) {

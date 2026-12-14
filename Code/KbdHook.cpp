@@ -7,7 +7,7 @@
 #include "Main.h"
 #include "Monitor.h"
 #include "WindowsExplorer.h"
-#include "VirtualDesktop.h"
+#include "Desktop.h"
 #include "Utilities.h"
 #include "StatusWindow.h"
 //#include "DisableAnimationsForWinTab.h"
@@ -18,15 +18,15 @@ static const char* PREVENT_NATIVE_KEYS_VALUE = "PreventNativeKeys";
 static DWORD preventNativeKeys = false;
 
 bool lCtrlPressed = false, rCtrlPressed = false, lWinPressed = false, rWinPressed = false, lShiftPressed = false, rShiftPressed = false, lAltPressed = false, capsPressed = false;
-inline bool ctrlPressed() { return lCtrlPressed || rCtrlPressed; }
+bool KbdHook::ctrlDown() { return lCtrlPressed || rCtrlPressed; }
 inline bool winPressed() { return lWinPressed || rWinPressed; }
 inline bool shiftPressed() { return lShiftPressed || rShiftPressed; }
 inline bool altPressed() { return lAltPressed; }
 // Only those two, not the others
-inline bool ctrlWinPressed() { return ctrlPressed() && winPressed() && !shiftPressed() && !altPressed() && !capsPressed; }
-inline bool ctrlWinAndMaybeShiftPressed() { return ctrlPressed() && winPressed() && !altPressed() && !capsPressed; }
-inline bool ctrlWinAndMaybeCapsPressed() { return ctrlPressed() && winPressed() && !shiftPressed() && !altPressed(); }
-inline bool winOnlyPressed() { return winPressed() && !ctrlPressed() && !shiftPressed() && !altPressed() && !capsPressed; }
+inline bool ctrlWinPressed() { return KbdHook::ctrlDown() && winPressed() && !shiftPressed() && !altPressed() && !capsPressed; }
+inline bool ctrlWinAndMaybeShiftPressed() { return KbdHook::ctrlDown() && winPressed() && !altPressed() && !capsPressed; }
+inline bool ctrlWinAndMaybeCapsPressed() { return KbdHook::ctrlDown() && winPressed() && !shiftPressed() && !altPressed(); }
+inline bool winOnlyPressed() { return winPressed() && !KbdHook::ctrlDown() && !shiftPressed() && !altPressed() && !capsPressed; }
 static void cancelAllKeys();
 
 // Codes: https://www.win.tue.nl/~aeb/linux/kbd/scancodes-1.html or https://www.codeproject.com/Articles/7305/Keyboard-Events-Simulation-using-keybd-event-funct
@@ -70,7 +70,7 @@ void sendNextPageCommand() {
 }
 
 static void switchToHiragana() {
-	//bool needsControl = !ctrlPressed();
+	//bool needsControl = !KbdHook::ctrlDown();
 	//if (needsControl) kbddown(VK_RCONTROL, 0);
 	//kbdpress(VK_CAPITAL, 0);
 	//kbdpress(VK_CAPITAL, 0);
@@ -131,20 +131,6 @@ static void saveRegistryBackedVars() {
 	if (RegSetKeyValueA(HKEY_CURRENT_USER, SETTINGS_REGISTRY_KEY,
 		PREVENT_NATIVE_KEYS_VALUE, REG_DWORD, &preventNativeKeys, sizeof(preventNativeKeys)) != ERROR_SUCCESS) {
 		printf("Failed to save PreventNativeKeys to the registry.\n");
-	}
-}
-
-static void showStartMenu() {
-	HWND hwnd = FindWindow("Shell_TrayWnd", NULL);
-	SendMessage(hwnd, WM_SYSCOMMAND, SC_TASKLIST, 0);
-}
-
-static void focusTaskBar(std::function<void()> andRun) {
-	HWND hwnd = FindWindowW(L"Shell_TrayWnd", nullptr);
-	if (hwnd) {
-		SetForegroundWindow(hwnd);
-
-		TaskManager::RunLater(andRun, 20);
 	}
 }
 
@@ -305,7 +291,7 @@ LRESULT CALLBACK LowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam) {
 	}
 
 	if (config.winEscToFocusTaskbar && isDown && winPressed() && nKey == VK_ESCAPE) {
-		focusTaskBar([=] {
+		Desktop::FocusTaskBar([=] {
 			kbddown(lWinPressed ? VK_LWIN : VK_RWIN, 0);
 			kbdpress(VK_ESCAPE, 0);
 		});
@@ -325,7 +311,7 @@ LRESULT CALLBACK LowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam) {
 	}
 
 	// Ctrl+H -> toggle hide/show hidden folders
-	if (config.toggleHideFolders && isDown && ctrlPressed() && nKey == 'H') {
+	if (config.toggleHideFolders && isDown && KbdHook::ctrlDown() && nKey == 'H') {
 		if (WindowsExplorer::isActive()) {
 			WindowsExplorer::toggleShowHideFolders();
 			// Refresh the explorer
@@ -463,7 +449,7 @@ LRESULT CALLBACK LowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam) {
 		//}
 		//else {
 		//	// TeamViewer support
-		//	if (!ctrlPressed()) kbdpress(VK_RCONTROL, 0); // To avoid bringing the menu
+		//	if (!KbdHook::ctrlDown()) kbdpress(VK_RCONTROL, 0); // To avoid bringing the menu
 		//	SendMessage(GetForegroundWindow(), WM_CLOSE, 0, 0);
 		//}
 		return 1;
@@ -565,7 +551,7 @@ LRESULT CALLBACK LowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam) {
 	// LWin+[0-9] -> Ctrl+Win+[0-9]
 	if (config.noNumPad && !rCtrlPressed) {
 		if (lWinPressed && nKey >= '0' && nKey <= '9' && wParam == WM_KEYDOWN) {
-			if (!shiftPressed() && !ctrlPressed() && config.multiDesktopLikeApplicationSwitcher) {
+			if (!shiftPressed() && !KbdHook::ctrlDown() && config.multiDesktopLikeApplicationSwitcher) {
 				kbddown(VK_RCONTROL, 0);
 				kbddown(nKey, 0);
 				kbdup(VK_RCONTROL, 0);
@@ -575,19 +561,19 @@ LRESULT CALLBACK LowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam) {
 	}
 
 	if (wParam == WM_KEYDOWN && nKey == config.alternateWinKey && config.alternateWinKey != 0) {
-		showStartMenu();
+		Desktop::ShowStartMenu();
 		return 1;
 	}
 
 	// Extra responsive version (shows win menu on key down)
-	if (config.disableWinKey && !shiftPressed() && !altPressed() && !ctrlPressed()) {
+	if (config.disableWinKey && !shiftPressed() && !altPressed() && !KbdHook::ctrlDown()) {
 		static bool eatNextWinKey = true;
 		bool isWinKey = nKey == VK_LWIN || nKey == VK_RWIN;
 
 		if (winPressed() && !isWinKey) {
 			if (nKey == config.disableWinKey) {
 				if (wParam == WM_KEYDOWN) {
-					showStartMenu();
+					Desktop::ShowStartMenu();
 				}
 				return 1;
 			}
@@ -631,7 +617,7 @@ LRESULT CALLBACK LowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam) {
 
 	if (config.altGraveToStickyAltTab) {
 		//` = OEM_3 (0xC0)
-		if (nKey == VK_OEM_3 && !ctrlPressed()) {
+		if (nKey == VK_OEM_3 && !KbdHook::ctrlDown()) {
 			// SYSKEYDOWN means Alt is pressed
 			if (wParam == WM_SYSKEYDOWN) {
 				kbddown(VK_RCONTROL, 0);
@@ -651,7 +637,7 @@ LRESULT CALLBACK LowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam) {
 	//}
 
 	if (nKey >= VK_NUMPAD0 && nKey <= VK_NUMPAD9 && config.multiDesktopLikeApplicationSwitcher) {
-		if (wParam == WM_KEYDOWN && ctrlPressed()) {
+		if (wParam == WM_KEYDOWN && KbdHook::ctrlDown()) {
 			int taskId = nKey - VK_NUMPAD0 + '0';
 			bool needsWin = !winPressed();
 			// Ctrl+Win+[taskId]
