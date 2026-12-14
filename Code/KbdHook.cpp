@@ -31,11 +31,11 @@ static void cancelAllKeys();
 
 // Codes: https://www.win.tue.nl/~aeb/linux/kbd/scancodes-1.html or https://www.codeproject.com/Articles/7305/Keyboard-Events-Simulation-using-keybd-event-funct
 inline void kbddown(int vkCode, BYTE scanCode, int flags) {
-	keybd_event(vkCode, scanCode, flags, 0);
+	keybd_event(vkCode, scanCode, flags, ROXXOR_KEY_MARKER);
 }
 
 inline void kbdup(int vkCode, BYTE scanCode, int flags) {
-	keybd_event(vkCode, scanCode, flags | KEYEVENTF_KEYUP, 0);
+	keybd_event(vkCode, scanCode, flags | KEYEVENTF_KEYUP, ROXXOR_KEY_MARKER);
 }
 
 inline void kbdpress(int vkCode, BYTE scanCode, int flags) {
@@ -44,8 +44,9 @@ inline void kbdpress(int vkCode, BYTE scanCode, int flags) {
 }
 
 template<size_t N>
-UINT MySendInput(const INPUT(&inputs)[N]) {
-	return SendInput(static_cast<UINT>(N), const_cast<INPUT*>(inputs), sizeof(INPUT));
+UINT MySendInput(INPUT(&&inputs)[N]) {
+	for (auto& input : inputs) input.ki.dwExtraInfo = ROXXOR_KEY_MARKER;
+	return SendInput(static_cast<UINT>(N), inputs, sizeof(INPUT));
 }
 
 enum Location { START, CURRENT, END };
@@ -150,26 +151,22 @@ static HHOOK g_hHook;
 
 LRESULT CALLBACK LowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam) {
 	// Not something for us
-	if (nCode != HC_ACTION) {
-		return CallNextHookEx(NULL, nCode, wParam, lParam);
-	}
+	if (nCode != HC_ACTION) return CallNextHookEx(NULL, nCode, wParam, lParam);
 
 	KBDLLHOOKSTRUCT* kbd = (KBDLLHOOKSTRUCT*)lParam;
 	DWORD nKey = kbd->vkCode;
-	// Ignore injected input
-	bool injected = (kbd->flags & (LLKHF_INJECTED | LLKHF_LOWER_IL_INJECTED));
 	bool isDown = wParam == WM_KEYDOWN || wParam == WM_SYSKEYDOWN;
 	bool isUp = wParam == WM_KEYUP || wParam == WM_SYSKEYUP;
 
 #ifdef _DEBUG
 	if (wParam == WM_KEYDOWN)
-		printf("Down%s: %x %x\n", injected ? " (inj.)" : "", nKey, kbd->scanCode);
+		printf("Down: %x %x\n", nKey, kbd->scanCode);
 	if (wParam == WM_KEYUP)
-		printf("Up%s: %x %x\n", injected ? " (inj.)" : "", nKey, kbd->scanCode);
+		printf("Up: %x %x\n", nKey, kbd->scanCode);
 	if (wParam == WM_SYSKEYDOWN)
-		printf("Sysdown%s: %x %x\n", injected ? " (inj.)" : "", nKey, kbd->scanCode);
+		printf("Sysdown: %x %x\n", nKey, kbd->scanCode);
 	if (wParam == WM_SYSKEYUP)
-		printf("Sysup%s: %x %x\n", injected ? " (inj.)" : "", nKey, kbd->scanCode);
+		printf("Sysup: %x %x\n", nKey, kbd->scanCode);
 #endif
 
 	// Keep state for special keys
@@ -209,8 +206,16 @@ LRESULT CALLBACK LowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam) {
 		lWinPressed = rWinPressed = false;
 	}
 
+	// Do not process our keys to avoid recursive shortcuts processing
+	if (kbd->dwExtraInfo == ROXXOR_KEY_MARKER) {
+		return CallNextHookEx(NULL, nCode, wParam, lParam);
+	}
+
+	// TODO: if kbd->time has been several seconds in the past, get the current state of the modifier keys and print them in DEBUG mode
+
+
 	// Keyboard translation services, must be run before everything else
-	if (!injected && config.japaneseMacBookPro || config.japaneseWindowsKeyboard || config.japaneseMacKeyboard) {
+	if (config.japaneseMacBookPro || config.japaneseWindowsKeyboard || config.japaneseMacKeyboard) {
 		legacy_handleJapaneseKeyboards(isDown, isUp, kbd);
 	}
 
@@ -296,6 +301,24 @@ LRESULT CALLBACK LowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam) {
 		}
 	}
 
+	if (config.winEscToFocusTaskbar && isDown && winPressed() && nKey == VK_ESCAPE) {
+		HWND hwnd = FindWindowW(L"Shell_TrayWnd", nullptr);
+		if (hwnd) {
+			SetForegroundWindow(hwnd);
+
+			TaskManager::RunLater([=] {
+				kbddown(lWinPressed ? VK_LWIN : VK_RWIN, 0);
+				kbdpress(VK_ESCAPE, 0);
+			}, 20);
+			return 1;
+		}
+	}
+
+	// From there on, do not execute while in a remote desktop environment
+	if (nCode != HC_ACTION || TaskManager::IsBeingRemoteDesktopd()) {
+		return CallNextHookEx(NULL, nCode, wParam, lParam);
+	}
+
 	// Insert -> start screen saver & lock
 	if (config.startScreenSaverWithInsert && isDown && nKey == VK_INSERT) {
 		//LockMachineOnNextAction();
@@ -371,7 +394,7 @@ LRESULT CALLBACK LowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam) {
 	}
 
 	if (config.winTSelectsLastTask) {
-		if (winOnlyPressed() && isDown && nKey == 'T' && !injected) {
+		if (winOnlyPressed() && isDown && nKey == 'T') {
 			//auto pressedKey = lWinPressed ? VK_LWIN : VK_RWIN;
 			// Let the normal Win+T operate, and later, move the cursor
 			TaskManager::RunLater([=] {
@@ -421,8 +444,6 @@ LRESULT CALLBACK LowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam) {
 	}
 
 	if (config.closeWindowWithWinQ && isDown && winOnlyPressed() && nKey == 'Q') {
-		if (TaskManager::IsBeingRemoteDesktopd()) return CallNextHookEx(NULL, nCode, wParam, lParam);
-
 		preventStartMenu();
 
 		HWND hWnd = GetForegroundWindow();
@@ -433,7 +454,7 @@ LRESULT CALLBACK LowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam) {
 			}, 0);
 		}
 
-		//if (!injected) {
+		//{
 		//	// Normal machine
 		//	bool needAlt = !lAltPressed;
 		//	if (needAlt) kbddown(VK_LMENU, 0);
@@ -450,7 +471,7 @@ LRESULT CALLBACK LowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam) {
 		return 1;
 	}
 
-	if (config.winSSuspendsSystem && isDown && winOnlyPressed() && nKey == 'S' && !injected) {
+	if (config.winSSuspendsSystem && isDown && winOnlyPressed() && nKey == 'S') {
 		SetSuspendState(false, false, false);
 		return 1;
 	}
@@ -492,7 +513,7 @@ LRESULT CALLBACK LowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam) {
 		static bool capsIsDown = false, capsHasHadEffect = false;
 
 		// Prevent native keys from working
-		if (preventNativeKeys && !injected && (nKey == VK_PRIOR || nKey == VK_NEXT || nKey == VK_HOME || nKey == VK_END)) return 1;
+		if (preventNativeKeys && (nKey == VK_PRIOR || nKey == VK_NEXT || nKey == VK_HOME || nKey == VK_END)) return 1;
 
 		if (ctrlWinPressed() && nKey == VK_INSERT) {
 			if (wParam == WM_KEYDOWN) {
@@ -503,7 +524,7 @@ LRESULT CALLBACK LowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam) {
 			return 1;
 		}
 
-		if (nKey == VK_CAPITAL && !injected) {
+		if (nKey == VK_CAPITAL) {
 			if (capsIsDown && wParam == WM_KEYUP && !capsHasHadEffect && !config.disableCapsLock) {
 				TaskManager::RunLaterOnSameThread([] {
 					kbdpress(VK_CAPITAL, 0);
@@ -544,7 +565,7 @@ LRESULT CALLBACK LowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam) {
 	}
 
 	// LWin+[0-9] -> Ctrl+Win+[0-9]
-	if (config.noNumPad /*&& !injected*/ && !rCtrlPressed) {
+	if (config.noNumPad && !rCtrlPressed) {
 		if (lWinPressed && nKey >= '0' && nKey <= '9' && wParam == WM_KEYDOWN) {
 			if (!shiftPressed() && !ctrlPressed() && config.multiDesktopLikeApplicationSwitcher) {
 				kbddown(VK_RCONTROL, 0);

@@ -1,5 +1,7 @@
 #pragma once
 
+constexpr ULONG_PTR ROXXOR_KEY_MARKER = 0x52585852; // RXXR
+
 // Codes: https://www.win.tue.nl/~aeb/linux/kbd/scancodes-1.html or https://www.codeproject.com/Articles/7305/Keyboard-Events-Simulation-using-keybd-event-funct
 void kbddown(int vkCode, BYTE scanCode, int flags = 0);
 void kbdup(int vkCode, BYTE scanCode, int flags = 0);

@@ -14,7 +14,7 @@ static void sendUnicodeKey(WORD vk, WORD scan, DWORD flags) {
 	down.ki.wScan = scan;
 	down.ki.time = 0;
 	down.ki.dwFlags = flags;
-	down.ki.dwExtraInfo = 0;
+	down.ki.dwExtraInfo = ROXXOR_KEY_MARKER;
 	SendInput(1, &down, sizeof(INPUT));
 }
 

@@ -71,6 +71,7 @@ struct Config: public RefClass {
 	int disableWinKey;
 	bool disableCopilotKey; // left win + left shift + F23
 	int alternateWinKey;
+	bool winEscToFocusTaskbar;
 
 	// in milliseconds; 0 = disable
 	int autoApplyGammaCurveDelay;
