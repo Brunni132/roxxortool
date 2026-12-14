@@ -11,7 +11,7 @@ static void addForIgnore(WPARAM eventType) {
 	mouseEventsToIgnore.push_back(eventType);
 }
 
-static void cancelTaskView(POINT mousePosition) {
+static void cancelTaskView() {
 	kbdpress(VK_ESCAPE, 0);
 	// Avoid running on the same thread because it can cause lock up the OS for a while in case of delays in the processing
 	TaskManager::RunLater([=] {
@@ -79,37 +79,27 @@ LRESULT CALLBACK LowLevelMouseProc_AltTab(int nCode, WPARAM wParam, LPARAM lPara
 		}
 
 		MSLLHOOKSTRUCT *mllStruct = (MSLLHOOKSTRUCT*)lParam;
-		static bool isDown = false;
-		static POINT clickPosition;
 		bool isGoingDown = wParam == WM_XBUTTONDOWN, isGoingUp = wParam == WM_XBUTTONUP;
 		int button = mllStruct->mouseData >> 16;
 
 		if (button & XBUTTON2) {
 			if (isGoingDown) {
 				const DWORD CLICK_TIME_FOR_TASK_SWITCHER = 250;
-				isDown = true;
-				clickPosition = mllStruct->pt;
-				TaskManager::RunLaterOnSameThread([=] {
-					kbddown(VK_LCONTROL, 0);
-					kbddown(VK_LMENU, 0);
-					TaskManager::RunLaterOnSameThread([=] {
-						kbdpress(VK_TAB, 0);
-						kbdup(VK_LCONTROL, 0);
-						kbdup(VK_LMENU, 0);
-						TaskManager::RunLaterOnSameThread([=] {
-							//kbdpress(VK_HOME, 0);
-							TaskManager::RunLaterOnSameThread([=] {
-								if (isDown) {
-									cancelTaskView(clickPosition);
-								}
-							}, CLICK_TIME_FOR_TASK_SWITCHER - 50);
-						}, 50);
+				TaskManager::RunNamedOnSameThread(TASKID_TASK_SWITCH, CLICK_TIME_FOR_TASK_SWITCHER, cancelTaskView, nullptr);
+				TaskManager::RunLaterOnSameThread([] {
+					MySendInput({
+						{.type = INPUT_KEYBOARD, .ki = {.wVk = VK_LCONTROL}},
+						{.type = INPUT_KEYBOARD, .ki = {.wVk = VK_LMENU}},
+						{.type = INPUT_KEYBOARD, .ki = {.wVk = VK_TAB}},
+						{.type = INPUT_KEYBOARD, .ki = {.wVk = VK_TAB, .dwFlags = KEYEVENTF_KEYUP}},
+						{.type = INPUT_KEYBOARD, .ki = {.wVk = VK_LCONTROL, .dwFlags = KEYEVENTF_KEYUP}},
+						{.type = INPUT_KEYBOARD, .ki = {.wVk = VK_LMENU, .dwFlags = KEYEVENTF_KEYUP}}
 					});
 				});
 				return 1;
 			}
 			else if (isGoingUp) {
-				isDown = false;
+				TaskManager::CancelNamedOnSameThread(TASKID_TASK_SWITCH);
 				return 1;
 			}
 		}

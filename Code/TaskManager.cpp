@@ -95,8 +95,6 @@ uint64_t TaskManager::CurrentTime() {
 	return GetTickCount64();
 }
 
-extern void Internal_CancelTask(NamedTask taskId);
-
 void TaskManager::CancelNamed(NamedTask taskId) {
 	// TODO proper mutex
 	for (auto it = actionQueue.begin(); it != actionQueue.end(); ) {
@@ -104,7 +102,7 @@ void TaskManager::CancelNamed(NamedTask taskId) {
 		if (action.taskName == taskId) it = actionQueue.erase(it);
 		else ++it;
 	}
-	Internal_CancelTask(taskId);
+	CancelNamedOnSameThread(taskId);
 }
 
 void TaskManager::Run(std::function<void()> function) {

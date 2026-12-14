@@ -57,7 +57,6 @@ void Config::process(ProcessContext& context, JsonNode *obj, JsonWriterNode *ser
 		|| DEFINE_PROPERTY(scrollAccelerationBaseValue, 0)
 		|| DEFINE_PROPERTY(capsPageControls, false)
 		|| DEFINE_PROPERTY(disableCapsLock, false)
-		|| DEFINE_PROPERTY(detectRdp, true) // TODO: documentation + removed processAltTabWithMouseButtonsEvenFromRdp
 		|| DEFINE_PROPERTY(disableWinKey, 0)
 		|| DEFINE_PROPERTY(disableCopilotKey, false)
 		|| DEFINE_PROPERTY(alternateWinKey, 0)

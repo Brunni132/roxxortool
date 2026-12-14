@@ -43,12 +43,6 @@ inline void kbdpress(int vkCode, BYTE scanCode, int flags) {
 	kbdup(vkCode, scanCode, flags);
 }
 
-template<size_t N>
-UINT MySendInput(INPUT(&&inputs)[N]) {
-	for (auto& input : inputs) input.ki.dwExtraInfo = ROXXOR_KEY_MARKER;
-	return SendInput(static_cast<UINT>(N), inputs, sizeof(INPUT));
-}
-
 enum Location { START, CURRENT, END };
 
 bool shouldIgnoreWindow(HWND hWnd) {

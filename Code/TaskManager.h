@@ -22,6 +22,7 @@ namespace TaskManager {
 	void CancelNamed(NamedTask taskName);
 
 	void RunLaterOnSameThread(std::function<void()> code, int delayMs = 0);
+	void CancelNamedOnSameThread(NamedTask taskId);
 	void RunNamedOnSameThread(NamedTask taskId, int delayMs, std::function<void()> code, std::function<void()> onFinish);
 }
 

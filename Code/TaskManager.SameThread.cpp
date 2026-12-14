@@ -47,12 +47,11 @@ void TaskManager::RunLaterOnSameThread(function<void()> code, int delayMs) {
 }
 
 void CALLBACK PerformNamedOnTimer(HWND, UINT, UINT_PTR idEvent, DWORD) {
-	// Timer can be called only once
+	auto it = eventIdsToTaskId.find(idEvent);
+	if (it == eventIdsToTaskId.end()) return; // Canceled after WM_TIMER was queued
 	KillTimer(NULL, idEvent);
-	eventIdsToTaskId[idEvent] = (NamedTask)0;
-
-	NamedTask taskId = eventIdsToTaskId[idEvent];
-	TaskInfo &task = taskIdsToInfo[taskId];
+	TaskInfo &task = taskIdsToInfo[it->second];
+	eventIdsToTaskId.erase(it);
 	function<void()> mainCb = task.callback;
 	function<void()> finishCb = task.onFinish;
 
@@ -62,13 +61,12 @@ void CALLBACK PerformNamedOnTimer(HWND, UINT, UINT_PTR idEvent, DWORD) {
 	if (finishCb) finishCb();
 }
 
-// Called from TaskManager::CancelNamed, never call on your own
-void Internal_CancelTask(NamedTask taskId) {
+void TaskManager::CancelNamedOnSameThread(NamedTask taskId) {
 	TaskInfo &task = taskIdsToInfo[taskId];
 	if (task.isValid()) {
 		function<void()> finishCb = task.onFinish;
 		KillTimer(NULL, task.timerIdEvent);
-		eventIdsToTaskId[task.timerIdEvent] = (NamedTask)0;
+		eventIdsToTaskId.erase(task.timerIdEvent);
 
 		task.clear();
 		if (finishCb) finishCb();
@@ -77,10 +75,14 @@ void Internal_CancelTask(NamedTask taskId) {
 
 void TaskManager::RunNamedOnSameThread(NamedTask taskId, int delayMs, function<void()> code, function<void()> onFinish) {
 	assert(delayMs > 0);	// Race condition may occur otherwise
-	TaskManager::CancelNamed(taskId);
+	CancelNamedOnSameThread(taskId);
 
 	// The issue is that SetTimer always regenerates an ID and doesn't pass it back to the callback, so we need double linked lists
 	UINT_PTR idEvent = SetTimer(NULL, 0, delayMs, PerformNamedOnTimer);
+	if (!idEvent) {
+		if (onFinish) onFinish();
+		return;
+	}
 	eventIdsToTaskId[idEvent] = taskId;
 
 	TaskInfo &task = taskIdsToInfo[taskId];
