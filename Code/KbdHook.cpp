@@ -157,8 +157,10 @@ LRESULT CALLBACK LowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam) {
 	{
 		const char* type = wParam == WM_KEYDOWN ? "🔽" : wParam == WM_KEYUP ? "🔼"
 			: wParam == WM_SYSKEYDOWN ? "S🔽" : wParam == WM_SYSKEYUP ? "S🔼" : "?";
-		printf("%s: %s (vk=%02x sc=%02x%s)\n", type,
-			getKeyName(nKey, kbd->scanCode, kbd->flags & LLKHF_EXTENDED).c_str(), nKey, kbd->scanCode, kbd->dwExtraInfo == ROXXOR_KEY_MARKER ? ", ours" : "");
+		printf("%s: %s (vk=%02x sc=%02x%s%s)\n", type,
+			getKeyName(nKey, kbd->scanCode, kbd->flags & LLKHF_EXTENDED).c_str(), nKey, kbd->scanCode,
+			kbd->dwExtraInfo == ROXXOR_KEY_MARKER ? ", ours" : "",
+			TaskManager::IsBeingRemoteDesktopd() ? ", remote" : "");
 	}
 #endif
 
@@ -207,16 +209,6 @@ LRESULT CALLBACK LowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam) {
 	// Keyboard translation services, must be run before everything else
 	if (config.japaneseMacBookPro || config.japaneseWindowsKeyboard || config.japaneseMacKeyboard) {
 		legacy_handleJapaneseKeyboards(isDown, isUp, kbd);
-	}
-
-	if (config.internationalUsKeyboardForFrench) {
-		layoutTranslatorsRegister();
-		if (isDown) {
-			if (layoutTranslatorsEnUs.processKeyDown(nKey, shiftPressed())) return 1;
-		}
-		if (isUp) {
-			if (layoutTranslatorsEnUs.processKeyUp(nKey)) return 1;
-		}
 	}
 
 	if (config.disableCopilotKey) {
@@ -399,6 +391,16 @@ LRESULT CALLBACK LowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam) {
 	// From there on, do not execute while in a remote desktop environment
 	if (TaskManager::IsBeingRemoteDesktopd()) {
 		return CallNextHookEx(NULL, nCode, wParam, lParam);
+	}
+
+	if (config.internationalUsKeyboardForFrench) {
+		layoutTranslatorsRegister();
+		if (isDown) {
+			if (layoutTranslatorsEnUs.processKeyDown(nKey, shiftPressed())) return 1;
+		}
+		if (isUp) {
+			if (layoutTranslatorsEnUs.processKeyUp(nKey)) return 1;
+		}
 	}
 
 	// Insert -> start screen saver & lock
