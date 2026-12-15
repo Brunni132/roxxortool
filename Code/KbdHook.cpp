@@ -152,14 +152,12 @@ LRESULT CALLBACK LowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam) {
 	bool isUp = wParam == WM_KEYUP || wParam == WM_SYSKEYUP;
 
 #ifdef _DEBUG
-	if (wParam == WM_KEYDOWN)
-		printf("Down: %x %x\n", nKey, kbd->scanCode);
-	if (wParam == WM_KEYUP)
-		printf("Up: %x %x\n", nKey, kbd->scanCode);
-	if (wParam == WM_SYSKEYDOWN)
-		printf("Sysdown: %x %x\n", nKey, kbd->scanCode);
-	if (wParam == WM_SYSKEYUP)
-		printf("Sysup: %x %x\n", nKey, kbd->scanCode);
+	{
+		const char* type = wParam == WM_KEYDOWN ? "🔽" : wParam == WM_KEYUP ? "🔼"
+			: wParam == WM_SYSKEYDOWN ? "S🔽" : wParam == WM_SYSKEYUP ? "S🔼" : "?";
+		printf("%s: %s (vk=%02x sc=%02x)\n", type,
+			getKeyName(nKey, kbd->scanCode, kbd->flags & LLKHF_EXTENDED).c_str(), nKey, kbd->scanCode);
+	}
 #endif
 
 	// Keep state for special keys

@@ -42,3 +42,21 @@ WORD lookupScanCode(int vkCode) {
 	static const ScanCodeTable table; // computed on first use
 	return table.codes[LOBYTE(vkCode)];
 }
+
+string getKeyName(int vkCode, DWORD scanCode, bool extended) {
+	// Injected keys may come without a scan code
+	if (scanCode == 0) {
+		const WORD mapped = lookupScanCode(vkCode);
+		scanCode = LOBYTE(mapped);
+		extended = HIBYTE(mapped) == 0xE0;
+	}
+
+	// GetKeyNameText takes an lParam in the WM_KEYDOWN format: scan code in bits 16-23, extended flag in bit 24
+	const LONG lParam = (scanCode & 0xFF) << 16 | (extended ? 1 << 24 : 0);
+	char name[64];
+	if (GetKeyNameTextA(lParam, name, numberof(name)) > 0) return name;
+
+	// No name known (e.g. media keys)
+	sprintf_s(name, "VK_%02X", vkCode);
+	return name;
+}

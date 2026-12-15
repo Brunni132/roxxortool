@@ -18,7 +18,7 @@ static void killAlreadyExisting() {
 
 	if (Process32First(snapshot, &entry) == TRUE)
 		while (Process32Next(snapshot, &entry) == TRUE)
-			if (_stricmp(entry.szExeFile, exeFnOnly) == 0 && entry.th32ProcessID != processId) {  
+			if (_stricmp(entry.szExeFile, exeFnOnly) == 0 && entry.th32ProcessID != processId) {
 				DWORD nExitCode;
 				HANDLE hProcess = OpenProcess(PROCESS_TERMINATE, FALSE, entry.th32ProcessID);
 				GetExitCodeProcess(hProcess, &nExitCode);
@@ -59,6 +59,7 @@ int APIENTRY WinMain(HINSTANCE hInstance,
 
 #ifdef _DEBUG
 	AllocConsole();
+	SetConsoleOutputCP(CP_UTF8);
 	AttachConsole(GetCurrentProcessId());
 	freopen("CON", "w", stdout);
 #endif

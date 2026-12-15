@@ -7,6 +7,10 @@ void installHook(HHOOK& hook, int type, HOOKPROC proc);
 // Returns the scan code of a virtual key, with 0xE0 in the high byte for extended keys
 WORD lookupScanCode(int vkCode);
 
+// Printable name of a key in the current keyboard layout (e.g. "Right Ctrl", "Num 4", "Page Down")
+// If scanCode is 0 it is looked up from vkCode
+std::string getKeyName(int vkCode, DWORD scanCode, bool extended);
+
 template<size_t N>
 UINT MySendInput(INPUT(&&inputs)[N]) {
 	for (auto& input : inputs) {
