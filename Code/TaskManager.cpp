@@ -2,7 +2,7 @@
 #include "KbdHook.h"
 #include "MouseHook.h"
 
-using namespace std;
+using std::list;
 using namespace TaskManager;
 
 struct Action {
@@ -42,34 +42,49 @@ static DWORD WINAPI ActionWorkerThread(LPVOID lpParam) {
 static HWINEVENTHOOK foregroundHook;
 static bool remoteDesktopActive;
 
-static bool isRemoteWindow(HWND hWnd, const char* className) {
-	if (!strcmp(className, "TV_CClientWindowClass") || !strcmp(className, "RustdeskMultiWindow")) return true;
-	if (!strcmp(className, "Chrome_WidgetWin_1")) {
-		char title[128] = {};
-		GetWindowText(hWnd, title, numberof(title));
-		return !strcmp(title, "Chrome Remote Desktop");
+struct WindowAttributes {
+	WindowAttributes(HWND hWnd_) : hWnd(hWnd_) {}
+
+	const char* getTitle() const {
+		if (!titleInited) {
+			titleInited = true;
+			GetWindowText(hWnd, title, numberof(title));
+		}
+		return title;
 	}
-	return false;
+
+	const char* getClassName() const {
+		if (!classNameInited) {
+			classNameInited = true;
+			GetClassName(hWnd, className, numberof(className));
+		}
+		return className;
+	}
+
+private:
+	HWND hWnd;
+	mutable bool titleInited = false, classNameInited = false;
+	mutable char title[128] = "", className[128] = "";
+};
+
+static bool isRemoteWindow(const WindowAttributes& hWnd) {
+	auto* className = hWnd.getClassName();
+	return !strcmp(className, "TV_CClientWindowClass")
+		|| !strcmp(className, "RustdeskMultiWindow")
+		|| (!strcmp(className, "Chrome_WidgetWin_1") && !strcmp(hWnd.getTitle(), "Chrome Remote Desktop"));
 }
 
-static bool isRemoteWindow(HWND hWnd) {
-	char className[128] = {};
-	GetClassName(hWnd, className, numberof(className));
-	return isRemoteWindow(hWnd, className);
-}
-
-static void CALLBACK foregroundChanged(HWINEVENTHOOK, DWORD, HWND hWnd, LONG, LONG, DWORD, DWORD) {
-	char className[128] = {};
-	GetClassName(hWnd, className, numberof(className));
+static void CALLBACK onForegroundWindowChange(HWINEVENTHOOK, DWORD, HWND hWnd, LONG, LONG, DWORD, DWORD) {
+	WindowAttributes atts(hWnd);
 	// There's a bug in Windows 11 (as of december 2026) where it will send the "alt+tab" window as active last, even though we've moved to the next window.
 	// We could also use SetWinEventHook(EVENT_SYSTEM_SWITCHEND, EVENT_SYSTEM_SWITCHEND, ...);
-	if (!strcmp(className, "XamlExplorerHostIslandWindow")) return;
+	if (!strcmp(atts.getClassName(), "XamlExplorerHostIslandWindow")) return;
 
 #ifdef _DEBUG
-	printf("Switched to window: %s\n", className);
+	printf("Switched to window: %s\n", atts.getClassName());
 #endif
 
-	const bool remoteWindow = isRemoteWindow(hWnd, className);
+	const bool remoteWindow = isRemoteWindow(atts);
 	remoteDesktopActive = remoteWindow || GetSystemMetrics(SM_REMOTESESSION);
 	if (remoteWindow) {
 		KbdHook::refresh();
@@ -84,7 +99,7 @@ bool TaskManager::IsBeingRemoteDesktopd() {
 
 void TaskManager::init() {
 	foregroundHook = SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND,
-		NULL, foregroundChanged, 0, 0, WINEVENT_OUTOFCONTEXT);
+		NULL, onForegroundWindowChange, 0, 0, WINEVENT_OUTOFCONTEXT);
 	remoteDesktopActive = isRemoteWindow(GetForegroundWindow()) || GetSystemMetrics(SM_REMOTESESSION);
 
 	assert(!hThread);           // Already inited
@@ -123,21 +138,21 @@ void TaskManager::CancelNamed(NamedTask taskId) {
 	CancelNamedOnSameThread(taskId);
 }
 
-void TaskManager::Run(std::function<void()> function) {
-	RunNamedLater(TASKID_UNNAMED, function, 0);
+void TaskManager::Run(function<void()> code) {
+	RunNamedLater(TASKID_UNNAMED, code, 0);
 }
 
-void TaskManager::RunNamed(NamedTask taskName, std::function<void()> function) {
-	RunNamedLater(taskName, function, 0);
+void TaskManager::RunNamed(NamedTask taskName, function<void()> code) {
+	RunNamedLater(taskName, code, 0);
 }
 
-void TaskManager::RunLater(std::function<void()> function, int delayMs) {
-	RunNamedLater(TASKID_UNNAMED, function, delayMs);
+void TaskManager::RunLater(function<void()> code, int delayMs) {
+	RunNamedLater(TASKID_UNNAMED, code, delayMs);
 }
 
-void TaskManager::RunNamedLater(NamedTask taskName, std::function<void()> function, int delay) {
+void TaskManager::RunNamedLater(NamedTask taskName, function<void()> code, int delay) {
 	if (taskName != TASKID_UNNAMED) CancelNamed(taskName);
 
-	actionQueue.push_back(Action(taskName, function, CurrentTime() + delay));
+	actionQueue.push_back(Action(taskName, code, CurrentTime() + delay));
 	SetEvent(hQueueReadyEvent);
 }

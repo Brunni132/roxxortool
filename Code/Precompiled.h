@@ -14,6 +14,8 @@
 #include <vector>
 #include <unordered_map>
 #include <list>
+using std::function;
+
 #include "TaskManager.h"
 
 template <typename...> inline constexpr bool always_false_v = false;

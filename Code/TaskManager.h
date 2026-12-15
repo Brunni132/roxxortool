@@ -14,15 +14,15 @@ namespace TaskManager {
 	uint64_t CurrentTime();
 	bool IsBeingRemoteDesktopd();
 
-	void Run(std::function<void()> function);
-	void RunNamed(NamedTask name, std::function<void()> function);
-	void RunLater(std::function<void()> function, int delayMs);
+	void Run(function<void()> code);
+	void RunNamed(NamedTask name, function<void()> code);
+	void RunLater(function<void()> code, int delayMs);
 	// Cancels any task with the same name
-	void RunNamedLater(NamedTask taskName, std::function<void()> function, int delayMs);
+	void RunNamedLater(NamedTask taskName, function<void()> code, int delayMs);
 	void CancelNamed(NamedTask taskName);
 
-	void RunLaterOnSameThread(std::function<void()> code, int delayMs = 0);
+	void RunLaterOnSameThread(function<void()> code, int delayMs = 0);
 	void CancelNamedOnSameThread(NamedTask taskId);
-	void RunNamedOnSameThread(NamedTask taskId, int delayMs, std::function<void()> code, std::function<void()> onFinish);
+	void RunNamedOnSameThread(NamedTask taskId, int delayMs, function<void()> code, function<void()> onFinish);
 }
 

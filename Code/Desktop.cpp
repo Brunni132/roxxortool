@@ -67,7 +67,7 @@ void Desktop::ShowStartMenu() {
 	SendMessage(hwnd, WM_SYSCOMMAND, SC_TASKLIST, 0);
 }
 
-void Desktop::FocusTaskBar(std::function<void()> andRun) {
+void Desktop::FocusTaskBar(function<void()> andRun) {
 	HWND hwnd = FindWindowW(L"Shell_TrayWnd", nullptr);
 	if (hwnd) {
 		SetForegroundWindow(hwnd);
