@@ -292,7 +292,7 @@ LRESULT CALLBACK LowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam) {
 
 	if (config.winEscToFocusTaskbar && isDown && winPressed() && nKey == VK_ESCAPE) {
 		kbdpress(VK_ESCAPE, 0);
-		Desktop::FocusTaskBar([] {});
+		TaskManager::RunLaterOnSameThread([] { Desktop::FocusTaskBar(); });
 		return 1;
 	}
 

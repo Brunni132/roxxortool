@@ -72,7 +72,7 @@ void Desktop::FocusTaskBar(function<void()> andRun) {
 	if (hwnd) {
 		SetForegroundWindow(hwnd);
 
-		TaskManager::RunLaterOnSameThread(andRun);
+		if (andRun) TaskManager::RunLaterOnSameThread(andRun);
 	}
 }
 
