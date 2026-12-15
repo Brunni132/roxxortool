@@ -63,9 +63,12 @@ static void CALLBACK onForegroundWindowChange(HWINEVENTHOOK, DWORD, HWND hWnd, L
 	const bool remoteWindow = isRemoteWindow(atts);
 	remoteDesktopActive = remoteWindow || GetSystemMetrics(SM_REMOTESESSION);
 	if (remoteWindow) {
-		KbdHook::refresh();
-		MouseHook::refresh();
+		RunNamedOnSameThread(TASKID_REFRESH_HOOKS, 100, [] {
+			KbdHook::refresh();
+			MouseHook::refresh();
+		}, nullptr);
 	}
+	else CancelNamedOnSameThread(TASKID_REFRESH_HOOKS);
 }
 
 bool TaskManager::IsBeingRemoteDesktopd() {

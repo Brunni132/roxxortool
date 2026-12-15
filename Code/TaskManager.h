@@ -4,6 +4,7 @@ enum NamedTask {
 	TASKID_UNNAMED = 0,
 	TASKID_SWITCH_TO_HIRAGANA,
 	TASKID_TASK_SWITCH,
+	TASKID_REFRESH_HOOKS,
 };
 
 namespace TaskManager {
