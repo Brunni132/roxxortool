@@ -1,17 +1,25 @@
 #pragma once
 
-inline void installHook(HHOOK &hook, int type, HOOKPROC proc) {
-	if (hook) UnhookWindowsHookEx(hook);
-	hook = SetWindowsHookEx(type, proc, GetModuleHandle(NULL), 0);
-}
-
 constexpr ULONG_PTR ROXXOR_KEY_MARKER = 0x52585852; // RXXR
+
+void installHook(HHOOK& hook, int type, HOOKPROC proc);
+
+// Returns the scan code of a virtual key, with 0xE0 in the high byte for extended keys
+WORD lookupScanCode(int vkCode);
 
 template<size_t N>
 UINT MySendInput(INPUT(&&inputs)[N]) {
 	for (auto& input : inputs) {
 		if (input.type == INPUT_MOUSE) input.mi.dwExtraInfo = ROXXOR_KEY_MARKER;
-		else if (input.type == INPUT_KEYBOARD) input.ki.dwExtraInfo = ROXXOR_KEY_MARKER;
+		else if (input.type == INPUT_KEYBOARD) {
+			input.ki.dwExtraInfo = ROXXOR_KEY_MARKER;
+			// A scan code of 0 means that it is looked up from the virtual key code (not for Unicode characters)
+			if (input.ki.wScan == 0 && !(input.ki.dwFlags & KEYEVENTF_UNICODE)) {
+				const WORD mapped = lookupScanCode(input.ki.wVk);
+				input.ki.wScan = LOBYTE(mapped);
+				if (HIBYTE(mapped) == 0xE0) input.ki.dwFlags |= KEYEVENTF_EXTENDEDKEY;
+			}
+		}
 	}
 	return SendInput(static_cast<UINT>(N), inputs, sizeof(INPUT));
 }

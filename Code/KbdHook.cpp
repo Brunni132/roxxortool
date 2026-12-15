@@ -30,12 +30,22 @@ inline bool winOnlyPressed() { return winPressed() && !KbdHook::ctrlDown() && !s
 static void cancelAllKeys();
 
 // Codes: https://www.win.tue.nl/~aeb/linux/kbd/scancodes-1.html or https://www.codeproject.com/Articles/7305/Keyboard-Events-Simulation-using-keybd-event-funct
-inline void kbddown(int vkCode, BYTE scanCode, int flags) {
+// A scan code of 0 means that it is looked up from the virtual key code
+static void sendKeyEvent(int vkCode, BYTE scanCode, int flags) {
+	if (scanCode == 0) {
+		const WORD mapped = lookupScanCode(vkCode);
+		scanCode = LOBYTE(mapped);
+		if (HIBYTE(mapped) == 0xE0) flags |= KEYEVENTF_EXTENDEDKEY;
+	}
 	keybd_event(vkCode, scanCode, flags, ROXXOR_KEY_MARKER);
 }
 
+inline void kbddown(int vkCode, BYTE scanCode, int flags) {
+	sendKeyEvent(vkCode, scanCode, flags);
+}
+
 inline void kbdup(int vkCode, BYTE scanCode, int flags) {
-	keybd_event(vkCode, scanCode, flags | KEYEVENTF_KEYUP, ROXXOR_KEY_MARKER);
+	sendKeyEvent(vkCode, scanCode, flags | KEYEVENTF_KEYUP);
 }
 
 inline void kbdpress(int vkCode, BYTE scanCode, int flags) {
@@ -216,12 +226,12 @@ LRESULT CALLBACK LowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam) {
 		static bool eatNextLwin = false, eatNextLshift = false;
 		if (isDown && nKey == VK_F23) { // Copilot key
 			eatNextLwin = eatNextLshift = false;
-			kbdup(VK_LWIN, VK_LWIN);
-			kbdup(VK_LSHIFT, VK_LSHIFT);
+			kbdup(VK_LWIN, 0);
+			kbdup(VK_LSHIFT, 0);
 
 			eatNextLwin = eatNextLshift = true;
 			// TODO: make this configurable (ex: "replaceCopilotKey": "rwin")
-			kbddown(VK_RWIN, VK_RWIN);
+			kbddown(VK_RWIN, 0);
 			return 1;
 		}
 		else if (isUp && eatNextLshift && nKey == VK_LSHIFT) {
@@ -233,7 +243,7 @@ LRESULT CALLBACK LowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam) {
 			return 1;
 		}
 		else if (isUp && nKey == VK_F23) {
-			kbdup(VK_RWIN, VK_RWIN); // TODO: see above
+			kbdup(VK_RWIN, 0); // TODO: see above
 			return 1;
 		}
 	}
@@ -513,24 +523,23 @@ LRESULT CALLBACK LowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam) {
 
 		if (capsIsDown) {
 			auto method = wParam == WM_KEYDOWN ? kbddown : kbdup;
-			auto param = KEYEVENTF_EXTENDEDKEY | (wParam == WM_KEYUP ? KEYEVENTF_KEYUP : 0);
 			if (nKey == VK_UP) {
-				method(VK_PRIOR, 0x49, param);
+				method(VK_PRIOR, 0, 0);
 				capsHasHadEffect = true;
 				return 1;
 			}
 			else if (nKey == VK_DOWN) {
-				method(VK_NEXT, 0x51, param);
+				method(VK_NEXT, 0, 0);
 				capsHasHadEffect = true;
 				return 1;
 			}
 			else if (nKey == VK_LEFT) {
-				method(VK_HOME, 0x47, param);
+				method(VK_HOME, 0, 0);
 				capsHasHadEffect = true;
 				return 1;
 			}
 			else if (nKey == VK_RIGHT) {
-				method(VK_END, 0x4f, param);
+				method(VK_END, 0, 0);
 				capsHasHadEffect = true;
 				return 1;
 			}

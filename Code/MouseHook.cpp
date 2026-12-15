@@ -115,27 +115,21 @@ LRESULT CALLBACK LowLevelMouseProc_AltTab(int nCode, WPARAM wParam, LPARAM lPara
 		if (!config.scrollAccelerationSendMultipleMessages && consecutiveScrolls > 1) {
 			mouseDelta = int(mouseDelta * consecutiveScrolls);
 			TaskManager::Run([=] {
-				INPUT input;
-				ZeroMemory(&input, sizeof(input));
-				input.type = INPUT_MOUSE;
-				input.mi.mouseData = mouseDelta;
-				input.mi.dwExtraInfo = 0x8;
-				input.mi.dwFlags = MOUSEEVENTF_WHEEL;
-				SendInput(1, &input, sizeof(input));
-				//printf("INJECTED %d\n", GET_WHEEL_DELTA_WPARAM(mllStruct->mouseData));
+				MySendInput({
+					{ .type = INPUT_MOUSE, .mi = { .mouseData = static_cast<DWORD>(mouseDelta), .dwFlags = MOUSEEVENTF_WHEEL } }
+				});
 			});
 			return 1;
 		}
 		else if (config.scrollAccelerationSendMultipleMessages && consecutiveScrolls >= 1.5f) {
 			int messageCount = int(roundf(consecutiveScrolls - 1.0f));
 			TaskManager::Run([=] {
-				INPUT input;
-				ZeroMemory(&input, sizeof(input));
-				input.type = INPUT_MOUSE;
-				input.mi.mouseData = mouseDelta;
-				input.mi.dwFlags = MOUSEEVENTF_WHEEL;
 				//printf("Sending %d messages\n", messageCount);
-				for (int i = 0; i < messageCount; i++) SendInput(1, &input, sizeof(input));
+				for (int i = 0; i < messageCount; i++) {
+					MySendInput({
+						{ .type = INPUT_MOUSE, .mi = { .mouseData = static_cast<DWORD>(mouseDelta), .dwFlags = MOUSEEVENTF_WHEEL } }
+					});
+				}
 			});
 		}
 	}
