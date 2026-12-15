@@ -1,6 +1,7 @@
 #include "Precompiled.h"
 #include "KbdHook.h"
 #include "MouseHook.h"
+#include "Utilities.h"
 
 using std::list;
 using namespace TaskManager;
@@ -41,31 +42,6 @@ static DWORD WINAPI ActionWorkerThread(LPVOID lpParam) {
 
 static HWINEVENTHOOK foregroundHook;
 static bool remoteDesktopActive;
-
-struct WindowAttributes {
-	WindowAttributes(HWND hWnd_) : hWnd(hWnd_) {}
-
-	const char* getTitle() const {
-		if (!titleInited) {
-			titleInited = true;
-			GetWindowText(hWnd, title, numberof(title));
-		}
-		return title;
-	}
-
-	const char* getClassName() const {
-		if (!classNameInited) {
-			classNameInited = true;
-			GetClassName(hWnd, className, numberof(className));
-		}
-		return className;
-	}
-
-private:
-	HWND hWnd;
-	mutable bool titleInited = false, classNameInited = false;
-	mutable char title[128] = "", className[128] = "";
-};
 
 static bool isRemoteWindow(const WindowAttributes& hWnd) {
 	auto* className = hWnd.getClassName();

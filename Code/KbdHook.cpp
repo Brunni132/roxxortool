@@ -46,20 +46,14 @@ inline void kbdpress(int vkCode, BYTE scanCode, int flags) {
 enum Location { START, CURRENT, END };
 
 bool shouldIgnoreWindow(HWND hWnd) {
-	char className[128], title[128];
-	GetClassNameA(hWnd, className, 128);
-	GetWindowTextA(hWnd, title, 128);
+	const WindowAttributes window(hWnd);
+	auto* className = window.getClassName();
 
-	if (!strcmp(className, "Progman") ||
+	return !strcmp(className, "Progman") ||
 		!strcmp(className, "Shell_TrayWnd") ||
 		!strcmp(className, "Windows.UI.Core.CoreWindow") ||
 		!strcmp(className, "TopLevelWindowForOverflowXamlIsland") ||
-		!strcmp(className, "XamlExplorerHostIslandWindow"))
-	{
-		return true;
-	}
-
-	return false;
+		!strcmp(className, "XamlExplorerHostIslandWindow");
 }
 
 void sendNextPageCommand() {
@@ -77,9 +71,9 @@ static void switchToHiragana() {
 	//if (needsControl) kbdup(VK_RCONTROL, 0);
 	//kbdpress(0x16, 0, 0); // 0x16 = VK_IME_ON
 
-	kbddown(0xA2, 0x1D); // https://sethclydesdale.github.io/genki-study-resources/help/writing/#microsoft-shortcuts:~:text=CTRL%2BCAPS%3A%20Change%20to%20Hiragana%20Input
-	kbdpress(0xF2, 0x3A);
-	kbdup(0xA2, 0x1D);
+	kbddown(VK_LCONTROL, 0x1D); // https://sethclydesdale.github.io/genki-study-resources/help/writing/#microsoft-shortcuts:~:text=CTRL%2BCAPS%3A%20Change%20to%20Hiragana%20Input
+	kbdpress(0xF2, 0x3A); // VK_DBE_HIRAGANA
+	kbdup(VK_LCONTROL, 0x1D);
 }
 
 static void switchToHiraganaAsync() {
@@ -323,15 +317,15 @@ LRESULT CALLBACK LowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam) {
 	// Logarithmic volume management
 	if (config.smoothVolumeControl && isDown) {
 		int processed = 0;
-		if (nKey == 0xae) {
+		if (nKey == VK_VOLUME_DOWN) {
 			// Molette -
 			TaskManager::RunLaterOnSameThread([] { AudioMixer::decrementVolume(config.volumeIncrementQuantity); });
-			processed = 0xae;
+			processed = VK_VOLUME_DOWN;
 		}
-		else if (nKey == 0xaf) {
+		else if (nKey == VK_VOLUME_UP) {
 			// Molette +
 			TaskManager::RunLaterOnSameThread([] { AudioMixer::incrementVolume(config.volumeIncrementQuantity); });
-			processed = 0xaf;
+			processed = VK_VOLUME_UP;
 		}
 
 		// Relâche la touche, il ne faut pas que Windows la prenne
@@ -344,11 +338,8 @@ LRESULT CALLBACK LowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam) {
 	// Reexecute ourselves on Ctrl+Win+R
 	if (config.reloadConfigWithCtrlWinR && isDown && ctrlWinPressed() && nKey == 'R') {
 #ifdef _DEBUG
-		char cls[128], title[128];
-		HWND hWnd = GetForegroundWindow();
-		GetClassNameA(hWnd, cls, numberof(cls));
-		GetWindowTextA(hWnd, title, numberof(title));
-		printf("Current wnd class: %s, title: %s%s\n", cls, title, TaskManager::IsBeingRemoteDesktopd() ? " (Remote Desktop)" : "");
+		const WindowAttributes window(GetForegroundWindow());
+		printf("Current wnd class: %s, title: %s%s\n", window.getClassName(), window.getTitle(), TaskManager::IsBeingRemoteDesktopd() ? " (Remote Desktop)" : "");
 #endif
 
 		Main::editConfigAndRelaunch();

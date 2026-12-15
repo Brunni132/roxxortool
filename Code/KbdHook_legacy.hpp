@@ -39,42 +39,42 @@ int legacy_handleJapaneseKeyboards(bool isDown, bool isUp, KBDLLHOOKSTRUCT* kbd)
 	if (config.japaneseMacKeyboard) {
 		if (kbd->vkCode == 0xEB) {
 			// 英 -> Lwin
-			if (isDown) kbddown(0x5B, 0x5B);
-			if (isUp) kbdup(0x5B, 0x5B);
+			if (isDown) kbddown(VK_LWIN, 0x5B);
+			if (isUp) kbdup(VK_LWIN, 0x5B);
 			return 1;
 		}
-		if (kbd->vkCode == 0x14) {
+		if (kbd->vkCode == VK_CAPITAL) {
 			// Caps -> ctrl
-			if (isDown) kbddown(0xA2, 0x1D);
-			if (isUp) kbdup(0xA2, 0x1D);
+			if (isDown) kbddown(VK_LCONTROL, 0x1D);
+			if (isUp) kbdup(VK_LCONTROL, 0x1D);
 			return 1;
 		}
-		if (kbd->vkCode == 0x5B) {
+		if (kbd->vkCode == VK_LWIN) {
 			// Lwin -> Loption
-			if (isDown) kbddown(0xA4, 0x38);
-			if (isUp) kbdup(0xA4, 0x38);
+			if (isDown) kbddown(VK_LMENU, 0x38);
+			if (isUp) kbdup(VK_LMENU, 0x38);
 			return 1;
 		}
-		if (kbd->vkCode == 0xA2 && kbd->scanCode == 0x1D) {
+		if (kbd->vkCode == VK_LCONTROL && kbd->scanCode == 0x1D) {
 			// Lctrl -> Caps
-			if (isDown) kbddown(0x14, 0x3A);
-			if (isUp) kbdup(0x14, 0x3A);
+			if (isDown) kbddown(VK_CAPITAL, 0x3A);
+			if (isUp) kbdup(VK_CAPITAL, 0x3A);
 			return 1;
 		}
 		if (kbd->vkCode == 0xFF) {
 			// かな -> Ralt
 			if (isDown) {
-				kbddown(0xA5, 0x38, KEYEVENTF_EXTENDEDKEY);
+				kbddown(VK_RMENU, 0x38, KEYEVENTF_EXTENDEDKEY);
 			}
 			if (isUp) {
-				kbdup(0xA5, 0x38, KEYEVENTF_EXTENDEDKEY);
+				kbdup(VK_RMENU, 0x38, KEYEVENTF_EXTENDEDKEY);
 			}
 			return 1;
 		}
-		if (kbd->vkCode == 0xA4) {
+		if (kbd->vkCode == VK_LMENU) {
 			// Loption -> Ctrl
-			if (isDown) kbddown(0xA2, 0x1D);
-			if (isUp) kbdup(0xA2, 0x1D);
+			if (isDown) kbddown(VK_LCONTROL, 0x1D);
+			if (isUp) kbdup(VK_LCONTROL, 0x1D);
 			return 1;
 		}
 		// If a key has been remapped, we'll never go further (return 1)
@@ -83,20 +83,20 @@ int legacy_handleJapaneseKeyboards(bool isDown, bool isUp, KBDLLHOOKSTRUCT* kbd)
 	if (config.japaneseWindowsKeyboard) {
 		if (kbd->vkCode == 0xEB) {
 			// 無変換 -> Lalt
-			if (isDown) kbddown(0xA4, 0x38);
-			if (isUp) kbdup(0xA4, 0x38);
+			if (isDown) kbddown(VK_LMENU, 0x38);
+			if (isUp) kbdup(VK_LMENU, 0x38);
 			return 1;
 		}
 		if (kbd->vkCode == 0xFF && kbd->scanCode == 0x79) {
 			// 変換 -> Ralt
-			if (isDown) kbddown(0xA5, 0x38, KEYEVENTF_EXTENDEDKEY);
-			if (isUp) kbdup(0xA5, 0x38, KEYEVENTF_EXTENDEDKEY);
+			if (isDown) kbddown(VK_RMENU, 0x38, KEYEVENTF_EXTENDEDKEY);
+			if (isUp) kbdup(VK_RMENU, 0x38, KEYEVENTF_EXTENDEDKEY);
 			return 1;
 		}
 		if (kbd->vkCode == 0xFF && kbd->scanCode == 0x70) {
 			// ｶﾀｶﾅ -> Rwin
-			if (isDown) kbddown(0x5C, 0x5C);
-			if (isUp) kbdup(0x5C, 0x5C);
+			if (isDown) kbddown(VK_RWIN, 0x5C);
+			if (isUp) kbdup(VK_RWIN, 0x5C);
 			return 1;
 		}
 		// If a key has been remapped, we'll never go further (return 1)
@@ -118,7 +118,7 @@ int legacy_handleJapaneseKeyboards(bool isDown, bool isUp, KBDLLHOOKSTRUCT* kbd)
 			{ VK_F12, VK_VOLUME_UP },
 		};
 		static bool virtualKeysActive[numberof(fnRemappings)] = { 0 };
-		if (kbd->vkCode == 0x14) {
+		if (kbd->vkCode == VK_CAPITAL) {
 			// Fn
 			if (isDown) virtualFnIsDown = true;
 			if (isUp) {
@@ -155,36 +155,36 @@ int legacy_handleJapaneseKeyboards(bool isDown, bool isUp, KBDLLHOOKSTRUCT* kbd)
 		}
 		if (kbd->vkCode == 0xEB) {
 			// 英 -> Lcommand
-			if (isDown) kbddown(0x5B, 0x5B);
-			if (isUp) kbdup(0x5B, 0x5B);
+			if (isDown) kbddown(VK_LWIN, 0x5B);
+			if (isUp) kbdup(VK_LWIN, 0x5B);
 			return 1;
 		}
-		if (kbd->vkCode == 0x5B) {
+		if (kbd->vkCode == VK_LWIN) {
 			// Lcommand -> Lalt
-			if (isDown) kbddown(0xA4, 0x38);
-			if (isUp) kbdup(0xA4, 0x38);
+			if (isDown) kbddown(VK_LMENU, 0x38);
+			if (isUp) kbdup(VK_LMENU, 0x38);
 			return 1;
 		}
 		if (kbd->vkCode == 0xFF) {
 			// かな -> Ralt
 			if (isDown) {
-				kbddown(0xA5, 0x38, KEYEVENTF_EXTENDEDKEY);
+				kbddown(VK_RMENU, 0x38, KEYEVENTF_EXTENDEDKEY);
 			}
 			if (isUp) {
-				kbdup(0xA5, 0x38, KEYEVENTF_EXTENDEDKEY);
+				kbdup(VK_RMENU, 0x38, KEYEVENTF_EXTENDEDKEY);
 			}
 			return 1;
 		}
-		if (kbd->vkCode == 0xA4) {
+		if (kbd->vkCode == VK_LMENU) {
 			// Loption -> Ctrl
-			if (isDown) kbddown(0xA2, 0x1D);
-			if (isUp) kbdup(0xA2, 0x1D);
+			if (isDown) kbddown(VK_LCONTROL, 0x1D);
+			if (isUp) kbdup(VK_LCONTROL, 0x1D);
 			return 1;
 		}
-		if (kbd->vkCode == 0xA2 && kbd->scanCode == 0x1D) {
+		if (kbd->vkCode == VK_LCONTROL && kbd->scanCode == 0x1D) {
 			// Lctrl -> Caps
-			if (isDown) kbddown(0x14, 0x3A);
-			if (isUp) kbdup(0x14, 0x3A);
+			if (isDown) kbddown(VK_CAPITAL, 0x3A);
+			if (isUp) kbdup(VK_CAPITAL, 0x3A);
 			return 1;
 		}
 		// If a key has been remapped, we'll never go further (return 1)
