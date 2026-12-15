@@ -347,16 +347,22 @@ LRESULT CALLBACK LowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam) {
 
 		if (capsIsDown && isDown && KbdHook::ctrlDown() && winPressed()) {
 			if (nKey == VK_UP) {
+				kbdup(lWinPressed ? VK_LWIN : VK_RWIN, 0);
+				kbdup(lCtrlPressed ? VK_LCONTROL : VK_CONTROL, 0);
 				Desktop::ShowTaskView();
 				capsHasHadEffect = true;
 				return 1;
 			}
 			else if (nKey == VK_LEFT) {
+				kbdup(lWinPressed ? VK_LWIN : VK_RWIN, 0);
+				kbdup(lCtrlPressed ? VK_LCONTROL : VK_CONTROL, 0);
 				Desktop::SwitchToAdjacentDesktop(-1);
 				capsHasHadEffect = true;
 				return 1;
 			}
 			else if (nKey == VK_RIGHT) {
+				kbdup(lWinPressed ? VK_LWIN : VK_RWIN, 0);
+				kbdup(lCtrlPressed ? VK_LCONTROL : VK_CONTROL, 0);
 				Desktop::SwitchToAdjacentDesktop(+1);
 				capsHasHadEffect = true;
 				return 1;
