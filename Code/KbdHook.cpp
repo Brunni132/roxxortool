@@ -123,6 +123,8 @@ static void listToString(char dest[Size], std::vector<std::string> strings) {
 
 void preventStartMenu() { // use that when releasing the Win key
 	if (!shiftPressed()) kbdpress(VK_LSHIFT, 0);
+	// Should work as is, but left commented as not needed for now
+//	kbdup(lWinPressed ? VK_LWIN : VK_RWIN, 0);
 }
 
 static void loadRegistryBackedVars() {
@@ -317,6 +319,76 @@ LRESULT CALLBACK LowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam) {
 			pressedAnotherKeySince = true;
 	}
 
+	if (config.capsPageControls) {
+		static bool capsIsDown = false, capsHasHadEffect = false;
+
+		// Prevent native keys from working
+		if (preventNativeKeys && (nKey == VK_PRIOR || nKey == VK_NEXT || nKey == VK_HOME || nKey == VK_END)) return 1;
+
+		if (ctrlWinPressed() && nKey == VK_INSERT) {
+			if (wParam == WM_KEYDOWN) {
+				preventNativeKeys = preventNativeKeys == 0 ? 1 : 0;
+				StatusWindow::showPgControlsBlocked(preventNativeKeys);
+				saveRegistryBackedVars();
+			}
+			return 1;
+		}
+
+		if (nKey == VK_CAPITAL) {
+			if (capsIsDown && isUp && !capsHasHadEffect && !config.disableCapsLock) {
+				TaskManager::RunLaterOnSameThread([] {
+					kbdpress(VK_CAPITAL, 0);
+				});
+			}
+			capsIsDown = isDown;
+			capsHasHadEffect = false;
+			return 1;
+		}
+
+		if (capsIsDown && isDown && KbdHook::ctrlDown() && winPressed()) {
+			if (nKey == VK_UP) {
+				Desktop::ShowTaskView();
+				capsHasHadEffect = true;
+				return 1;
+			}
+			else if (nKey == VK_LEFT) {
+				Desktop::SwitchToAdjacentDesktop(-1);
+				capsHasHadEffect = true;
+				return 1;
+			}
+			else if (nKey == VK_RIGHT) {
+				Desktop::SwitchToAdjacentDesktop(+1);
+				capsHasHadEffect = true;
+				return 1;
+			}
+		}
+		else if (capsIsDown) {
+			auto method = isDown ? kbddown : kbdup;
+			if (nKey == VK_UP) {
+				method(VK_PRIOR, 0, 0);
+				capsHasHadEffect = true;
+				return 1;
+			}
+			else if (nKey == VK_DOWN) {
+				method(VK_NEXT, 0, 0);
+				capsHasHadEffect = true;
+				return 1;
+			}
+			else if (nKey == VK_LEFT) {
+				method(VK_HOME, 0, 0);
+				capsHasHadEffect = true;
+				return 1;
+			}
+			else if (nKey == VK_RIGHT) {
+				method(VK_END, 0, 0);
+				capsHasHadEffect = true;
+				return 1;
+			}
+		}
+	}
+	else if (config.disableCapsLock) {
+		if (nKey == VK_CAPITAL) return 1;
+	}
 
 	// From there on, do not execute while in a remote desktop environment
 	if (TaskManager::IsBeingRemoteDesktopd()) {
@@ -510,60 +582,6 @@ LRESULT CALLBACK LowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam) {
 		if (legacy_handleMacKeyboard(isDown, isUp, nKey)) return 1;
 	}
 
-	if (config.capsPageControls) {
-		static bool capsIsDown = false, capsHasHadEffect = false;
-
-		// Prevent native keys from working
-		if (preventNativeKeys && (nKey == VK_PRIOR || nKey == VK_NEXT || nKey == VK_HOME || nKey == VK_END)) return 1;
-
-		if (ctrlWinPressed() && nKey == VK_INSERT) {
-			if (wParam == WM_KEYDOWN) {
-				preventNativeKeys = preventNativeKeys == 0 ? 1 : 0;
-				StatusWindow::showPgControlsBlocked(preventNativeKeys);
-				saveRegistryBackedVars();
-			}
-			return 1;
-		}
-
-		if (nKey == VK_CAPITAL) {
-			if (capsIsDown && wParam == WM_KEYUP && !capsHasHadEffect && !config.disableCapsLock) {
-				TaskManager::RunLaterOnSameThread([] {
-					kbdpress(VK_CAPITAL, 0);
-				});
-			}
-			capsIsDown = wParam == WM_KEYDOWN;
-			capsHasHadEffect = false;
-			return 1;
-		}
-
-		if (capsIsDown) {
-			auto method = wParam == WM_KEYDOWN ? kbddown : kbdup;
-			if (nKey == VK_UP) {
-				method(VK_PRIOR, 0, 0);
-				capsHasHadEffect = true;
-				return 1;
-			}
-			else if (nKey == VK_DOWN) {
-				method(VK_NEXT, 0, 0);
-				capsHasHadEffect = true;
-				return 1;
-			}
-			else if (nKey == VK_LEFT) {
-				method(VK_HOME, 0, 0);
-				capsHasHadEffect = true;
-				return 1;
-			}
-			else if (nKey == VK_RIGHT) {
-				method(VK_END, 0, 0);
-				capsHasHadEffect = true;
-				return 1;
-			}
-		}
-	}
-	else if (config.disableCapsLock) {
-		if (nKey == VK_CAPITAL) return 1;
-	}
-
 	// LWin+[0-9] -> Ctrl+Win+[0-9]
 	if (config.noNumPad && !rCtrlPressed) {
 		if (lWinPressed && nKey >= '0' && nKey <= '9' && wParam == WM_KEYDOWN) {
@@ -643,7 +661,7 @@ LRESULT CALLBACK LowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam) {
 		}
 	}
 
-	// wParam will contain the virtual key code.  
+	// wParam will contain the virtual key code.
 	return CallNextHookEx(NULL, nCode, wParam, lParam);
 }
 

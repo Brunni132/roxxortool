@@ -81,10 +81,11 @@ void Desktop::ShowTaskView() {
 		nullptr, nullptr, SW_SHOWNORMAL);
 }
 
+// The switch is deferred because Windows refuses outgoing COM calls while a keyboard hook is being processed
 void Desktop::SwitchToDesktop(int index) {
-	if (index >= 0) switchDesktop(index, 0);
+	if (index >= 0) TaskManager::RunLaterOnSameThread([index] { switchDesktop(index, 0); });
 }
 
 void Desktop::SwitchToAdjacentDesktop(int direction) {
-	if (direction == -1 || direction == 1) switchDesktop(0, direction);
+	if (direction == -1 || direction == 1) TaskManager::RunLaterOnSameThread([direction] { switchDesktop(0, direction); });
 }
