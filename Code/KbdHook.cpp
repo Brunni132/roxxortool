@@ -155,8 +155,8 @@ LRESULT CALLBACK LowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam) {
 	{
 		const char* type = wParam == WM_KEYDOWN ? "🔽" : wParam == WM_KEYUP ? "🔼"
 			: wParam == WM_SYSKEYDOWN ? "S🔽" : wParam == WM_SYSKEYUP ? "S🔼" : "?";
-		printf("%s: %s (vk=%02x sc=%02x)\n", type,
-			getKeyName(nKey, kbd->scanCode, kbd->flags & LLKHF_EXTENDED).c_str(), nKey, kbd->scanCode);
+		printf("%s: %s (vk=%02x sc=%02x%s)\n", type,
+			getKeyName(nKey, kbd->scanCode, kbd->flags & LLKHF_EXTENDED).c_str(), nKey, kbd->scanCode, kbd->dwExtraInfo == ROXXOR_KEY_MARKER ? ", ours" : "");
 	}
 #endif
 
@@ -201,9 +201,6 @@ LRESULT CALLBACK LowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam) {
 	if (kbd->dwExtraInfo == ROXXOR_KEY_MARKER) {
 		return CallNextHookEx(NULL, nCode, wParam, lParam);
 	}
-
-	// TODO: if kbd->time has been several seconds in the past, get the current state of the modifier keys and print them in DEBUG mode
-
 
 	// Keyboard translation services, must be run before everything else
 	if (config.japaneseMacBookPro || config.japaneseWindowsKeyboard || config.japaneseMacKeyboard) {
@@ -294,15 +291,35 @@ LRESULT CALLBACK LowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam) {
 	}
 
 	if (config.winEscToFocusTaskbar && isDown && winPressed() && nKey == VK_ESCAPE) {
-		Desktop::FocusTaskBar([=] {
-			kbddown(lWinPressed ? VK_LWIN : VK_RWIN, 0);
-			kbdpress(VK_ESCAPE, 0);
-		});
+		kbdpress(VK_ESCAPE, 0);
+		Desktop::FocusTaskBar([] {});
 		return 1;
 	}
 
+	if (config.rightShiftContextMenu) {
+		static bool pressedAnotherKeySince = false;
+		// Remappe Alt droit => context menu
+		if (nKey == VK_RSHIFT) {
+			if (wParam == WM_KEYDOWN) {
+				pressedAnotherKeySince = false;
+			}
+			else if (wParam == WM_KEYUP && !pressedAnotherKeySince) {
+				// Au keyup, on presse un context menu (93)
+				TaskManager::Run([] {
+					bool needsLeftShift = config.rightShiftContextMenuOpensExtendedMenu && !lShiftPressed;
+					if (needsLeftShift) kbddown(VK_LSHIFT, 0);
+					kbdpress(VK_APPS, 0);
+					if (needsLeftShift) kbdup(VK_LSHIFT, 0);
+				});
+			}
+		}
+		else if (wParam == WM_KEYDOWN && nKey != VK_LSHIFT) // Note: you can tap rshift while holding lshift, which shows the classic or extended context menu
+			pressedAnotherKeySince = true;
+	}
+
+
 	// From there on, do not execute while in a remote desktop environment
-	if (nCode != HC_ACTION || TaskManager::IsBeingRemoteDesktopd()) {
+	if (TaskManager::IsBeingRemoteDesktopd()) {
 		return CallNextHookEx(NULL, nCode, wParam, lParam);
 	}
 
@@ -591,27 +608,6 @@ LRESULT CALLBACK LowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam) {
 			eatNextWinKey = true;
 			return 0;
 		}
-	}
-
-	if (config.rightShiftContextMenu) {
-		static bool pressedAnotherKeySince = false;
-		// Remappe Alt droit => context menu
-		if (nKey == VK_RSHIFT) {
-			if (wParam == WM_KEYDOWN) {
-				pressedAnotherKeySince = false;
-			}
-			else if (wParam == WM_KEYUP && !pressedAnotherKeySince) {
-				// Au keyup, on presse un context menu (93)
-				TaskManager::Run([] {
-					bool needsLeftShift = config.rightShiftContextMenuOpensExtendedMenu && !lShiftPressed;
-					if (needsLeftShift) kbddown(VK_LSHIFT, 0);
-					kbdpress(VK_APPS, 0);
-					if (needsLeftShift) kbdup(VK_LSHIFT, 0);
-				});
-			}
-		}
-		else if (wParam == WM_KEYDOWN && nKey != VK_LSHIFT) // Note: you can tap rshift while holding lshift, which shows the classic or extended context menu
-			pressedAnotherKeySince = true;
 	}
 
 	if (config.altGraveToStickyAltTab) {
