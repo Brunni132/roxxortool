@@ -4,6 +4,7 @@
 #include "Config.h"
 #include "Utilities.h"
 #include "Desktop.h"
+#include "ForegroundWindow.h"
 #include <CommCtrl.h>
 
 static HHOOK hHook;
@@ -21,7 +22,7 @@ static void cancelAltTab() {
 
 static void showStickyAltTab() {
 	constexpr int cancelableAfterMs = 250;
-	TaskManager::RunNamedOnSameThread(TASKID_TASK_SWITCH, cancelableAfterMs, cancelAltTab, nullptr);
+	TaskManager::RunNamedLaterOnSameThread(TASKID_TASK_SWITCH, cancelAltTab, cancelableAfterMs);
 	TaskManager::RunLaterOnSameThread([] {
 		MySendInput({
 			{ .type = INPUT_KEYBOARD, .ki = { .wVk = VK_LCONTROL } },
@@ -51,12 +52,12 @@ LRESULT CALLBACK LowLevelMouseProc_AltTab(int nCode, WPARAM wParam, LPARAM lPara
 				// TODO: unfortunately that won't work with some clients like Chrome Remote Desktop.
 				// We might want to see if raw input sees those events (https://learn.microsoft.com/en-us/windows/win32/inputdev/about-raw-input)
 				// Note that raw events cannot be modified so it wouldn't replace the mouse/keyboard hooks.
-				if (KbdHook::ctrlPressed()) {
+				if (KbdHook::modifiers().ctrl()) {
 					TaskManager::RunLaterOnSameThread(Desktop::ShowTaskView);
 					return 1;
 				}
 
-				if (TaskManager::IsRemoteWindowActive()) {
+				if (ForegroundWindow::isRemoteDesktop()) {
 					Desktop::FocusTaskBar(showStickyAltTab);
 				}
 				else {
@@ -114,7 +115,7 @@ LRESULT CALLBACK LowLevelMouseProc_AltTab(int nCode, WPARAM wParam, LPARAM lPara
 
 		if (!config.scrollAccelerationSendMultipleMessages && consecutiveScrolls > 1) {
 			mouseDelta = int(mouseDelta * consecutiveScrolls);
-			TaskManager::Run([=] {
+			TaskManager::RunLater([=] {
 				MySendInput({
 					{ .type = INPUT_MOUSE, .mi = { .mouseData = static_cast<DWORD>(mouseDelta), .dwFlags = MOUSEEVENTF_WHEEL } }
 				});
@@ -123,7 +124,7 @@ LRESULT CALLBACK LowLevelMouseProc_AltTab(int nCode, WPARAM wParam, LPARAM lPara
 		}
 		else if (config.scrollAccelerationSendMultipleMessages && consecutiveScrolls >= 1.5f) {
 			int messageCount = int(roundf(consecutiveScrolls - 1.0f));
-			TaskManager::Run([=] {
+			TaskManager::RunLater([=] {
 				//printf("Sending %d messages\n", messageCount);
 				for (int i = 0; i < messageCount; i++) {
 					MySendInput({

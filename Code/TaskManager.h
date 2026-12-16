@@ -13,17 +13,17 @@ namespace TaskManager {
 	void terminate();
 
 	uint64_t CurrentTime();
-	bool IsRemoteWindowActive();
 
-	void Run(function<void()> code);
-	void RunNamed(NamedTask name, function<void()> code);
-	void RunLater(function<void()> code, int delayMs);
-	// Cancels any task with the same name
-	void RunNamedLater(NamedTask taskName, function<void()> code, int delayMs);
+	// On the worker thread: for anything slow, that must not block the hooks
+	void RunLater(function<void()> code, int delayMs = 0);
+	// Cancels any pending task with the same name first
+	void RunNamedLater(NamedTask taskName, function<void()> code, int delayMs = 0);
 	void CancelNamed(NamedTask taskName);
 
+	// On the calling thread (through a timer), once the current message has been processed
 	void RunLaterOnSameThread(function<void()> code, int delayMs = 0);
-	void CancelNamedOnSameThread(NamedTask taskId);
-	void RunNamedOnSameThread(NamedTask taskId, int delayMs, function<void()> code, function<void()> onFinish);
+	// Cancels any pending task with the same name first. onFinish is always called, even if the task gets canceled.
+	void RunNamedLaterOnSameThread(NamedTask taskName, function<void()> code, int delayMs, function<void()> onFinish = nullptr);
+	void CancelNamedOnSameThread(NamedTask taskName);
 }
 

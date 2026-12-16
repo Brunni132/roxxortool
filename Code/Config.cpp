@@ -72,7 +72,8 @@ template<typename T>
 bool Config::processProperty(ProcessContext& context, JsonNode* for_read, JsonWriterNode* for_write, T& property, const char* property_name, const T& default_value) {
 	if (!for_read && !for_write) {
 		context.found_props[property_name] = false;
-		property = default_value;
+		if constexpr (std::is_array_v<T>) std::copy(std::begin(default_value), std::end(default_value), std::begin(property));
+		else property = default_value;
 	}
 	else if (for_read && !strcmp(for_read->key, property_name)) {
 		context.found_props[property_name] = true;
@@ -90,17 +91,18 @@ bool Config::processProperty(ProcessContext& context, JsonNode* for_read, JsonWr
 			using ElementType = std::remove_extent_t<T>;
 			constexpr size_t ArraySize = std::extent_v<T>;
 
-			size_t index = 0;
+			// The entry is recognized even when invalid, so the errors below are about its value
 			if (for_read->value.getTag() != JSON_TAG_ARRAY) {
-				context.errors.push_back(property_name + ": expected an array");
-				return;
+				context.errors.push_back(string(property_name) + ": expected an array");
+				return true;
 			}
 
-			memset(property, 0, ArraySize * sizeof(property[0]));
+			size_t index = 0;
+			std::fill(std::begin(property), std::end(property), ElementType{});
 			for (auto obj : for_read->value) {
 				if (index >= ArraySize) {
-					context.errors.push_back(property_name + ": exceeded array capacity");
-					return;
+					context.errors.push_back(string(property_name) + ": too many values (at most " + std::to_string(ArraySize) + ")");
+					break;
 				}
 				property[index++] = static_cast<ElementType>(obj->value.toNumber());
 			}
@@ -111,7 +113,15 @@ bool Config::processProperty(ProcessContext& context, JsonNode* for_read, JsonWr
 		return true;
 	}
 	else if (for_write) {
-		for_write->put(property_name, property);
+		if constexpr (std::is_array_v<T>) {
+			JsonWriterNode values;
+			for (const auto& value : property) {
+				JsonWriterNode valueNode(std::to_string(value));
+				values.put(valueNode);
+			}
+			for_write->put(property_name, values);
+		}
+		else for_write->put(property_name, property);
 	}
 	return false;
 }

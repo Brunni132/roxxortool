@@ -1,8 +1,55 @@
 
 #pragma once
 
+// Flags for ModifierState::exactly (MOD_* is taken by Windows for RegisterHotKey)
+namespace Mod {
+	enum : int { Ctrl = 1 << 0, Win = 1 << 1, Shift = 1 << 2, Alt = 1 << 3, Caps = 1 << 4 };
+}
+
+// Modifier keys currently pressed, as seen by the keyboard hook
+struct ModifierState {
+	bool lCtrl = false, rCtrl = false, lWin = false, rWin = false, lShift = false, rShift = false, lAlt = false, rAlt = false, caps = false;
+
+	// Every key tracked here
+	static constexpr BYTE keys[] = { VK_LCONTROL, VK_RCONTROL, VK_LWIN, VK_RWIN, VK_LSHIFT, VK_RSHIFT, VK_LMENU, VK_RMENU, VK_CAPITAL };
+
+	bool ctrl() const { return lCtrl || rCtrl; }
+	bool win() const { return lWin || rWin; }
+	bool shift() const { return lShift || rShift; }
+	bool alt() const { return lAlt || rAlt; }
+
+	// True if all the `required` modifiers are pressed, and no other except those in `allowed` (Mod:: flags)
+	bool exactly(int required, int allowed = 0) const {
+		const int active = (ctrl() ? Mod::Ctrl : 0) | (win() ? Mod::Win : 0) | (shift() ? Mod::Shift : 0) | (alt() ? Mod::Alt : 0) | (caps ? Mod::Caps : 0);
+		return (active & required) == required && (active & ~(required | allowed)) == 0;
+	}
+
+	// Ignores keys that are not modifiers
+	void update(DWORD vkCode, bool isDown) {
+		if (bool* flag = flagFor(vkCode)) *flag = isDown;
+	}
+
+	void reset() { *this = {}; }
+
+private:
+	bool* flagFor(DWORD vkCode) {
+		switch (vkCode) {
+			case VK_LCONTROL: return &lCtrl;
+			case VK_RCONTROL: return &rCtrl;
+			case VK_LWIN: return &lWin;
+			case VK_RWIN: return &rWin;
+			case VK_LSHIFT: return &lShift;
+			case VK_RSHIFT: return &rShift;
+			case VK_LMENU: return &lAlt;
+			case VK_RMENU: return &rAlt;
+			case VK_CAPITAL: return &caps;
+			default: return nullptr;
+		}
+	}
+};
+
 namespace KbdHook {
-	bool ctrlPressed();
+	const ModifierState& modifiers();
 
 	void start();
 	void refresh();

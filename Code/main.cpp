@@ -2,48 +2,68 @@
 #include "Config.h"
 #include "AudioMixer.h"
 #include "Main.h"
+#include "ForegroundWindow.h"
 #include "KbdHook.h"
 #include "MouseHook.h"
+#include "StatusWindow.h"
 #include "Utilities.h"
 
 static void killAlreadyExisting() {
-	PROCESSENTRY32 entry;
-	DWORD processId;
 	TCHAR szFileName[MAX_PATH];
-	entry.dwSize = sizeof(PROCESSENTRY32);
-	HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, NULL);
-	processId = GetCurrentProcessId();
 	GetModuleFileName(NULL, szFileName, MAX_PATH);
 	const TCHAR *exeFnOnly = extractFileNameFromPath(szFileName);
+	const DWORD processId = GetCurrentProcessId();
 
-	if (Process32First(snapshot, &entry) == TRUE)
-		while (Process32Next(snapshot, &entry) == TRUE)
-			if (_stricmp(entry.szExeFile, exeFnOnly) == 0 && entry.th32ProcessID != processId) {
-				DWORD nExitCode;
-				HANDLE hProcess = OpenProcess(PROCESS_TERMINATE, FALSE, entry.th32ProcessID);
-				GetExitCodeProcess(hProcess, &nExitCode);
-				TerminateProcess(hProcess, nExitCode);
-				CloseHandle(hProcess);
-			}
+	HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+	if (snapshot == INVALID_HANDLE_VALUE) return;
+
+	PROCESSENTRY32 entry = { sizeof(entry) };
+	for (BOOL found = Process32First(snapshot, &entry); found; found = Process32Next(snapshot, &entry)) {
+		if (_stricmp(entry.szExeFile, exeFnOnly) != 0 || entry.th32ProcessID == processId) continue;
+		// May fail, e.g. if the other instance runs elevated and we don't
+		if (HANDLE hProcess = OpenProcess(PROCESS_TERMINATE, FALSE, entry.th32ProcessID)) {
+			TerminateProcess(hProcess, 0);
+			CloseHandle(hProcess);
+		}
+	}
 
 	CloseHandle(snapshot);
+}
+
+// Uses config.json from the current directory if there is one (e.g. when debugging from Visual Studio),
+// otherwise the folder of the exe (e.g. when started at login, where the current directory is System32)
+static void selectWorkingDirectory() {
+	if (GetFileAttributes("config.json") != INVALID_FILE_ATTRIBUTES) return;
+
+	TCHAR exeDir[MAX_PATH];
+	if (!GetModuleFileName(NULL, exeDir, MAX_PATH)) return;
+	exeDir[extractFileNameFromPath(exeDir) - exeDir] = '\0'; // keep up to the last backslash
+	SetCurrentDirectory(exeDir);
+}
+
+// Starts a process, optionally waits for it to exit, and closes its handles
+static bool runProcess(const TCHAR* application, TCHAR* commandLine, bool waitForExit) {
+	STARTUPINFO si = { sizeof(si) };
+	PROCESS_INFORMATION pi;
+	if (!CreateProcess(application, commandLine, NULL, NULL, FALSE, 0, NULL, NULL, &si, &pi)) return false;
+
+	if (waitForExit) WaitForSingleObject(pi.hProcess, INFINITE);
+	CloseHandle(pi.hThread);
+	CloseHandle(pi.hProcess);
+	return true;
 }
 
 void Main::editConfigAndRelaunch() {
 	KbdHook::terminate();
 	MouseHook::terminate();
-	TaskManager::Run([=] {
-		// Edit file
-		system("echo You pressed Ctrl+Win+R & echo When you close the notepad, RoxxorTool will restart with the new parameters. & notepad config.json");
-		TCHAR reexecute[1024];
-		PROCESS_INFORMATION pi;
-		STARTUPINFO si;
-		ZeroMemory(&si, sizeof(si));
-		si.cb = sizeof si;
-		GetModuleFileName(NULL, reexecute, 1024);
-		CreateProcess(reexecute, NULL,
-			NULL, NULL, FALSE, 0, NULL,
-			NULL, &si, &pi);
+	StatusWindow::showMessage("RoxxorTool restarts when you close Notepad", 4000);
+	TaskManager::RunLater([] {
+		TCHAR editCommand[] = "notepad.exe config.json"; // CreateProcess may modify the command line
+		runProcess(NULL, editCommand, true);
+
+		TCHAR exePath[MAX_PATH];
+		GetModuleFileName(NULL, exePath, MAX_PATH);
+		runProcess(exePath, NULL, false); // The new instance kills this one
 	});
 }
 
@@ -55,6 +75,7 @@ int APIENTRY WinMain(HINSTANCE hInstance,
 
 	SetPriorityClass(GetCurrentProcess(), HIGH_PRIORITY_CLASS);
 	killAlreadyExisting();
+	selectWorkingDirectory();
 	config.readFile();
 
 #ifdef _DEBUG
@@ -68,6 +89,7 @@ int APIENTRY WinMain(HINSTANCE hInstance,
 	KbdHook::start();
 	MouseHook::start();
 	TaskManager::init();
+	ForegroundWindow::init();
 
 	// Main message loop:
 	while (GetMessage(&msg, NULL, 0, 0)) {
@@ -78,6 +100,7 @@ int APIENTRY WinMain(HINSTANCE hInstance,
 	AudioMixer::terminate();
 	KbdHook::terminate();
 	MouseHook::terminate();
+	ForegroundWindow::terminate();
 	TaskManager::terminate();
 	return (int) msg.wParam;
 }

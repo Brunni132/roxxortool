@@ -12,24 +12,14 @@
 #include "StatusWindow.h"
 //#include "DisableAnimationsForWinTab.h"
 #include "PowrProf.h"
-
-using KbdHook::ctrlPressed;
+#include "ForegroundWindow.h"
 
 static const char* SETTINGS_REGISTRY_KEY = "Software\\RoxxorTool";
 static const char* PREVENT_NATIVE_KEYS_VALUE = "PreventNativeKeys";
 static DWORD preventNativeKeys = false;
 
-bool lCtrlPressed = false, rCtrlPressed = false, lWinPressed = false, rWinPressed = false, lShiftPressed = false, rShiftPressed = false, lAltPressed = false, rAltPressed = false, capsPressed = false;
-bool KbdHook::ctrlPressed() { return lCtrlPressed || rCtrlPressed; }
-inline bool winPressed() { return lWinPressed || rWinPressed; }
-inline bool shiftPressed() { return lShiftPressed || rShiftPressed; }
-inline bool altPressed() { return lAltPressed || rAltPressed; }
-// Only those two, not the others
-inline bool ctrlWinPressed() { return ctrlPressed() && winPressed() && !shiftPressed() && !altPressed() && !capsPressed; }
-inline bool ctrlWinAndMaybeShiftPressed() { return ctrlPressed() && winPressed() && !altPressed() && !capsPressed; }
-inline bool ctrlWinAndMaybeCapsPressed() { return ctrlPressed() && winPressed() && !shiftPressed() && !altPressed(); }
-inline bool winOnlyPressed() { return winPressed() && !ctrlPressed() && !shiftPressed() && !altPressed() && !capsPressed; }
-static void cancelAllKeys();
+static ModifierState pressed;
+const ModifierState& KbdHook::modifiers() { return pressed; }
 
 // Codes: https://www.win.tue.nl/~aeb/linux/kbd/scancodes-1.html or https://www.codeproject.com/Articles/7305/Keyboard-Events-Simulation-using-keybd-event-funct
 // A scan code of 0 means that it is looked up from the virtual key code
@@ -69,14 +59,14 @@ bool shouldIgnoreWindow(HWND hWnd) {
 }
 
 void sendNextPageCommand() {
-	bool needsAlt = !altPressed();
+	bool needsAlt = !pressed.alt();
 	if (needsAlt) kbddown(VK_LMENU, 0);
 	kbdpress(VK_RIGHT, 0);
 	if (needsAlt) kbdup(VK_LMENU, 0);
 }
 
 static void switchToHiragana() {
-	//bool needsControl = !ctrlPressed();
+	//bool needsControl = !pressed.ctrl();
 	//if (needsControl) kbddown(VK_RCONTROL, 0);
 	//kbdpress(VK_CAPITAL, 0);
 	//kbdpress(VK_CAPITAL, 0);
@@ -96,7 +86,7 @@ static void switchToHiraganaAsync() {
 
 static void sendAltShift() {
 	// Replace by Alt+Shift
-	bool needLWin = lWinPressed, needRWin = rWinPressed;
+	bool needLWin = pressed.lWin, needRWin = pressed.rWin;
 	kbddown(VK_LMENU, 0);
 	if (needLWin) kbdup(VK_LWIN, 0);
 	if (needRWin) kbdup(VK_RWIN, 0);
@@ -124,9 +114,9 @@ static void listToString(char dest[Size], std::vector<std::string> strings) {
 }
 
 void preventStartMenu() { // use that when releasing the Win key
-	if (!shiftPressed()) kbdpress(VK_LSHIFT, 0);
+	if (!pressed.shift()) kbdpress(VK_LSHIFT, 0);
 	// Should work as is, but left commented as not needed for now
-//	kbdup(lWinPressed ? VK_LWIN : VK_RWIN, 0);
+//	kbdup(pressed.lWin ? VK_LWIN : VK_RWIN, 0);
 }
 
 static void loadRegistryBackedVars() {
@@ -162,46 +152,16 @@ LRESULT CALLBACK LowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam) {
 		printf("%s: %s (vk=%02x sc=%02x%s%s)\n", type,
 			getKeyName(nKey, kbd->scanCode, kbd->flags & LLKHF_EXTENDED).c_str(), nKey, kbd->scanCode,
 			kbd->dwExtraInfo == ROXXOR_KEY_MARKER ? ", ours" : kbd->flags & LLKHF_INJECTED ? ", inj." : "",
-			TaskManager::IsRemoteWindowActive() ? ", remote" : "");
+			ForegroundWindow::isRemoteDesktop() ? ", remote" : "");
 	}
 #endif
 
 	// Keep state for special keys
-	if (isDown || isUp) {
-		switch (nKey) {
-			case VK_LCONTROL:
-				lCtrlPressed = isDown;
-				break;
-			case VK_RCONTROL:
-				rCtrlPressed = isDown;
-				break;
-			case VK_LSHIFT:
-				lShiftPressed = isDown;
-				break;
-			case VK_RSHIFT:
-				rShiftPressed = isDown;
-				break;
-			case VK_LWIN:
-				lWinPressed = isDown;
-				break;
-			case VK_RWIN:
-				rWinPressed = isDown;
-				break;
-			case VK_LMENU:
-				lAltPressed = isDown;
-				break;
-			case VK_CAPITAL:
-				capsPressed = isDown;
-				break;
-			case VK_RMENU: // used by layoutTranslators*
-				rAltPressed = isDown;
-				break;
-		}
-	}
+	if (isDown || isUp) pressed.update(nKey, isDown);
 
 	// Win+L triggers a key down but not up, and no up for Win so get aware of that
-	if (isDown && nKey == 'L' && winPressed()) {
-		lWinPressed = rWinPressed = false;
+	if (isDown && nKey == 'L' && pressed.win()) {
+		pressed.lWin = pressed.rWin = false;
 	}
 
 	// Do not process our keys to avoid recursive shortcuts processing
@@ -240,7 +200,7 @@ LRESULT CALLBACK LowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam) {
 		}
 	}
 
-	if (config.winEscToFocusTaskbar && isDown && winPressed() && nKey == VK_ESCAPE) {
+	if (config.winEscToFocusTaskbar && isDown && pressed.win() && nKey == VK_ESCAPE) {
 		kbdpress(VK_ESCAPE, 0);
 		TaskManager::RunLaterOnSameThread([] { Desktop::FocusTaskBar(); });
 		return 1;
@@ -256,8 +216,8 @@ LRESULT CALLBACK LowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam) {
 			}
 			else if (wParam == WM_KEYUP && !pressedAnotherKeySince) {
 				// Au keyup, on presse un context menu (93)
-				TaskManager::Run([] {
-					bool needsLeftShift = config.rightShiftContextMenuOpensExtendedMenu && !lShiftPressed;
+				TaskManager::RunLater([] {
+					bool needsLeftShift = config.rightShiftContextMenuOpensExtendedMenu && !pressed.lShift;
 					if (needsLeftShift) kbddown(VK_LSHIFT, 0);
 					kbdpress(VK_APPS, 0);
 					if (needsLeftShift) kbdup(VK_LSHIFT, 0);
@@ -274,7 +234,7 @@ LRESULT CALLBACK LowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam) {
 		// Prevent native keys from working, except with CapsLock (which is when we send our translations)
 		if (preventNativeKeys && !capsIsDown && isDown && (nKey == VK_PRIOR || nKey == VK_NEXT || nKey == VK_HOME || nKey == VK_END)) return 1;
 
-		if (ctrlWinPressed() && nKey == VK_INSERT) {
+		if (pressed.exactly(Mod::Ctrl | Mod::Win) && nKey == VK_INSERT) {
 			if (wParam == WM_KEYDOWN) {
 				preventNativeKeys = preventNativeKeys == 0 ? 1 : 0;
 				StatusWindow::showPgControlsBlocked(preventNativeKeys);
@@ -328,20 +288,20 @@ LRESULT CALLBACK LowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam) {
 		if (nKey == VK_CAPITAL) return 1;
 	}
 
-	if (config.winAltMToggleMic && isDown && nKey == 'M' && winPressed() && altPressed() && !shiftPressed() && !capsPressed) {
+	if (config.winAltMToggleMic && isDown && nKey == 'M' && pressed.exactly(Mod::Win | Mod::Alt, Mod::Ctrl)) {
 		TaskManager::RunLaterOnSameThread(AudioMixer::toggleMicrophone);
 		return 1;
 	}
 
 	// From there on, do not execute while in a remote desktop environment
-	if (TaskManager::IsRemoteWindowActive()) {
+	if (ForegroundWindow::isRemoteDesktop()) {
 		return CallNextHookEx(NULL, nCode, wParam, lParam);
 	}
 
 	if (config.internationalUsKeyboardForFrench) {
 		layoutTranslatorsRegister();
 		if (isDown) {
-			if (layoutTranslatorsEnUs.processKeyDown(nKey, shiftPressed())) return 1;
+			if (layoutTranslatorsEnUs.processKeyDown(nKey, pressed.shift())) return 1;
 		}
 		if (isUp) {
 			if (layoutTranslatorsEnUs.processKeyUp(nKey)) return 1;
@@ -350,24 +310,24 @@ LRESULT CALLBACK LowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam) {
 
 
 	// External monitor brightness change
-	if (config.brightnessControl && ctrlWinAndMaybeShiftPressed()) {
+	if (config.brightnessControl && pressed.exactly(Mod::Ctrl | Mod::Win, Mod::Shift)) {
 		if (nKey == VK_F9) {
 			if (isDown) {
-				int qty = shiftPressed() ? 1 : config.brightnessIncrementQuantity;
+				int qty = pressed.shift() ? 1 : config.brightnessIncrementQuantity;
 				TaskManager::RunLaterOnSameThread([qty] { Monitor::decreaseBrightnessBy(qty); });
 			}
 			return 1;
 		}
 		else if (nKey == VK_F10) {
 			if (isDown) {
-				int qty = shiftPressed() ? 1 : config.brightnessIncrementQuantity;
+				int qty = pressed.shift() ? 1 : config.brightnessIncrementQuantity;
 				TaskManager::RunLaterOnSameThread([qty] { Monitor::increaseBrightnessBy(qty); });
 			}
 			return 1;
 		}
 	}
 
-	if (config.useSoftMediaKeys && ctrlWinAndMaybeShiftPressed()) {
+	if (config.useSoftMediaKeys && pressed.exactly(Mod::Ctrl | Mod::Win, Mod::Shift)) {
 		if (nKey == VK_F5) {
 			if (isDown) kbdpress(VK_MEDIA_STOP, 0);
 			return 1;
@@ -385,12 +345,12 @@ LRESULT CALLBACK LowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam) {
 			return 1;
 		}
 		else if (nKey == VK_F11) {
-			auto qty = shiftPressed() ? 1 : config.volumeIncrementQuantity;
+			auto qty = pressed.shift() ? 1 : config.volumeIncrementQuantity;
 			if (isDown) AudioMixer::decrementVolume(qty);
 			return 1;
 		}
 		else if (nKey == VK_F12) {
-			auto qty = shiftPressed() ? 1 : config.volumeIncrementQuantity;
+			auto qty = pressed.shift() ? 1 : config.volumeIncrementQuantity;
 			if (isDown) AudioMixer::incrementVolume(qty);
 			return 1;
 		}
@@ -404,7 +364,7 @@ LRESULT CALLBACK LowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam) {
 	}
 
 	// Ctrl+H -> toggle hide/show hidden folders
-	if (config.toggleHideFolders && isDown && ctrlPressed() && nKey == 'H') {
+	if (config.toggleHideFolders && isDown && pressed.ctrl() && nKey == 'H') {
 		if (WindowsExplorer::isActive()) {
 			WindowsExplorer::toggleShowHideFolders();
 			// Refresh the explorer
@@ -434,23 +394,23 @@ LRESULT CALLBACK LowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam) {
 	}
 
 	// Reexecute ourselves on Ctrl+Win+R
-	if (config.reloadConfigWithCtrlWinR && isDown && ctrlWinPressed() && nKey == 'R') {
+	if (config.reloadConfigWithCtrlWinR && isDown && pressed.exactly(Mod::Ctrl | Mod::Win) && nKey == 'R') {
 #ifdef _DEBUG
 		const WindowAttributes window(GetForegroundWindow());
-		printf("Current wnd class: %s, title: %s%s\n", window.getClassName(), window.getTitle(), TaskManager::IsRemoteWindowActive() ? " (Remote Desktop)" : "");
+		printf("Current wnd class: %s, title: %s%s\n", window.getClassName(), window.getTitle(), ForegroundWindow::isRemoteDesktop() ? " (Remote Desktop)" : "");
 #endif
 
 		Main::editConfigAndRelaunch();
 		return 1;
 	}
 
-	//if (config.reloadConfigWithCtrlWinR && isDown && ctrlWinPressed() && nKey == 'D') {
+	//if (config.reloadConfigWithCtrlWinR && isDown && pressed.exactly(Mod::Ctrl | Mod::Win) && nKey == 'D') {
 	//	legacy_showStatusInfo();
 	//	return 1;
 	//}
 
-	// ctrlWinAndMaybeCapsPressed -> case where we use capsPageControl to do Ctrl+Win+Caps+Up to do Ctrl+Win+PgUp (previous song)
-	if (config.useSoftMediaKeys && isDown && ctrlWinAndMaybeCapsPressed()) {
+	// Caps allowed -> case where we use capsPageControl to do Ctrl+Win+Caps+Up to do Ctrl+Win+PgUp (previous song)
+	if (config.useSoftMediaKeys && isDown && pressed.exactly(Mod::Ctrl | Mod::Win, Mod::Caps)) {
 		switch (nKey) {
 			case VK_HOME:
 				kbdpress(VK_MEDIA_STOP, 0);
@@ -468,11 +428,11 @@ LRESULT CALLBACK LowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam) {
 	}
 
 	if (config.winTSelectsLastTask) {
-		if (winOnlyPressed() && isDown && nKey == 'T') {
-			//auto pressedKey = lWinPressed ? VK_LWIN : VK_RWIN;
+		if (pressed.exactly(Mod::Win) && isDown && nKey == 'T') {
+			//auto pressedKey = pressed.lWin ? VK_LWIN : VK_RWIN;
 			// Let the normal Win+T operate, and later, move the cursor
 			TaskManager::RunLater([=] {
-				if (winPressed()) kbdpress('T', 0); // Otherwise it would type a t
+				if (pressed.win()) kbdpress('T', 0); // Otherwise it would type a t
 				//kbdup(pressedKey, 0);
 				kbdpress(VK_END, 0);
 				//kbddown(pressedKey, 0);
@@ -480,10 +440,10 @@ LRESULT CALLBACK LowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam) {
 		}
 
 		//static bool injectReturnAfterWinB = false;
-		//if (winOnlyPressed() && wParam == WM_KEYDOWN && nKey == 'B') {
+		//if (pressed.exactly(Mod::Win) && wParam == WM_KEYDOWN && nKey == 'B') {
 		//	injectReturnAfterWinB = true;
 		//}
-		//else if (!winPressed() && injectReturnAfterWinB) {
+		//else if (!pressed.win() && injectReturnAfterWinB) {
 		//	injectReturnAfterWinB = false;
 		//	TaskManager::RunLater([=] {
 		//		kbdpress(VK_RETURN, 0);
@@ -491,25 +451,19 @@ LRESULT CALLBACK LowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam) {
 		//}
 	}
 
-	if (config.winEOpensYourFiles && isDown && winOnlyPressed() && nKey == 'E') {
-		preventStartMenu();
-		WindowsExplorer::showHomeFolderWindow();
-		return 1;
+	// Win+E / Win+F -> Explorer. If both Win+E options are set, "your files" wins.
+	if (isDown && (nKey == 'E' || nKey == 'F') && pressed.exactly(Mod::Win)) {
+		const bool opensYourFiles = nKey == 'E' ? config.winEOpensYourFiles : config.winFOpensYourFiles;
+		const bool opensThisPC = nKey == 'E' && config.winEOpensThisPC;
+		if (opensYourFiles || opensThisPC) {
+			preventStartMenu();
+			if (opensYourFiles) WindowsExplorer::showHomeFolderWindow();
+			else WindowsExplorer::showThisPcFolderWindow();
+			return 1;
+		}
 	}
 
-	if (config.winFOpensYourFiles && isDown && winOnlyPressed() && nKey == 'F') {
-		preventStartMenu();
-		WindowsExplorer::showHomeFolderWindow();
-		return 1;
-	}
-
-	if (config.winEOpensThisPC && isDown && winOnlyPressed() && nKey == 'E') {
-		preventStartMenu();
-		WindowsExplorer::showThisPcFolderWindow();
-		return 1;
-	}
-
-	if (config.winHHidesWindow && isDown && winOnlyPressed() && nKey == 'H') {
+	if (config.winHHidesWindow && isDown && pressed.exactly(Mod::Win) && nKey == 'H') {
 		preventStartMenu();
 
 		HWND hWnd = GetForegroundWindow();
@@ -519,7 +473,7 @@ LRESULT CALLBACK LowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam) {
 		return 1;
 	}
 
-	if (config.closeWindowWithWinQ && isDown && winOnlyPressed() && nKey == 'Q') {
+	if (config.closeWindowWithWinQ && isDown && pressed.exactly(Mod::Win) && nKey == 'Q') {
 		preventStartMenu();
 
 		HWND hWnd = GetForegroundWindow();
@@ -532,7 +486,7 @@ LRESULT CALLBACK LowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam) {
 
 		//{
 		//	// Normal machine
-		//	bool needAlt = !lAltPressed;
+		//	bool needAlt = !pressed.lAlt;
 		//	if (needAlt) kbddown(VK_LMENU, 0);
 		//	kbdup(VK_LWIN, 0); // Temporarily release WIN since Win+Alt+F4 does nothing
 		//	kbdpress(VK_F4, 0); // +F4
@@ -541,15 +495,15 @@ LRESULT CALLBACK LowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam) {
 		//}
 		//else {
 		//	// TeamViewer support
-		//	if (!ctrlPressed()) kbdpress(VK_RCONTROL, 0); // To avoid bringing the menu
+		//	if (!pressed.ctrl()) kbdpress(VK_RCONTROL, 0); // To avoid bringing the menu
 		//	SendMessage(GetForegroundWindow(), WM_CLOSE, 0, 0);
 		//}
 		return 1;
 	}
 
-	if (config.winSSuspendsSystem && isDown && winOnlyPressed() && nKey == 'S') {
+	if (config.winSSuspendsSystem && isDown && pressed.exactly(Mod::Win) && nKey == 'S') {
 		// Not from the hook: it only returns after resume, and Windows can drop a hook that takes too long
-		TaskManager::RunLater([] { SetSuspendState(false, false, false); }, 0);
+		TaskManager::RunLater([] { SetSuspendState(false, false, false); });
 		return 1;
 	}
 
@@ -557,18 +511,18 @@ LRESULT CALLBACK LowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam) {
 		static uint8_t needSwitchToHiragana = 0;
 
 		if (isDown) {
-			if (!config.doNotUseWinSpace && nKey == VK_SPACE && winPressed()) {
+			if (!config.doNotUseWinSpace && nKey == VK_SPACE && pressed.win()) {
 				needSwitchToHiragana = 1;
 			}
 
-			if (lShiftPressed && lAltPressed) {
+			if (pressed.lShift && pressed.lAlt) {
 				needSwitchToHiragana = 2;
 			}
 		}
 
 		if (isUp) {
-			if ((needSwitchToHiragana == 1 && !lWinPressed && !rWinPressed) ||
-				(needSwitchToHiragana == 2 && !lAltPressed && !lShiftPressed)) {
+			if ((needSwitchToHiragana == 1 && !pressed.lWin && !pressed.rWin) ||
+				(needSwitchToHiragana == 2 && !pressed.lAlt && !pressed.lShift)) {
 				needSwitchToHiragana = 0;
 
 				switchToHiraganaAsync();
@@ -576,7 +530,7 @@ LRESULT CALLBACK LowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam) {
 		}
 	}
 
-	if (config.doNotUseWinSpace && isDown && winOnlyPressed() && nKey == VK_SPACE) {
+	if (config.doNotUseWinSpace && isDown && pressed.exactly(Mod::Win) && nKey == VK_SPACE) {
 		// Replace by Alt+Shift
 		sendAltShift();
 		return 1;
@@ -587,9 +541,9 @@ LRESULT CALLBACK LowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam) {
 	}
 
 	// LWin+[0-9] -> Ctrl+Win+[0-9]
-	if (config.noNumPad && !rCtrlPressed) {
-		if (lWinPressed && nKey >= '0' && nKey <= '9' && wParam == WM_KEYDOWN) {
-			if (!shiftPressed() && !ctrlPressed() && config.multiDesktopLikeApplicationSwitcher) {
+	if (config.noNumPad && !pressed.rCtrl) {
+		if (pressed.lWin && nKey >= '0' && nKey <= '9' && wParam == WM_KEYDOWN) {
+			if (!pressed.shift() && !pressed.ctrl() && config.multiDesktopLikeApplicationSwitcher) {
 				kbddown(VK_RCONTROL, 0);
 				kbddown(nKey, 0);
 				kbdup(VK_RCONTROL, 0);
@@ -604,11 +558,11 @@ LRESULT CALLBACK LowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam) {
 	}
 
 	// Extra responsive version (shows win menu on key down)
-	if (config.disableWinKey && !shiftPressed() && !altPressed() && !ctrlPressed()) {
+	if (config.disableWinKey && !pressed.shift() && !pressed.alt() && !pressed.ctrl()) {
 		static bool eatNextWinKey = true;
 		bool isWinKey = nKey == VK_LWIN || nKey == VK_RWIN;
 
-		if (winPressed() && !isWinKey) {
+		if (pressed.win() && !isWinKey) {
 			if (nKey == config.disableWinKey) {
 				if (wParam == WM_KEYDOWN) {
 					Desktop::ShowStartMenu();
@@ -634,7 +588,7 @@ LRESULT CALLBACK LowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam) {
 
 	if (config.altGraveToStickyAltTab) {
 		//` = OEM_3 (0xC0)
-		if (nKey == VK_OEM_3 && !ctrlPressed()) {
+		if (nKey == VK_OEM_3 && !pressed.ctrl()) {
 			// SYSKEYDOWN means Alt is pressed
 			if (wParam == WM_SYSKEYDOWN) {
 				kbddown(VK_RCONTROL, 0);
@@ -647,16 +601,16 @@ LRESULT CALLBACK LowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam) {
 	}
 
 	//if (config.disableWinTabAnimation) {
-	//	if (nKey == VK_TAB && winPressed() && wParam == WM_KEYDOWN) {
+	//	if (nKey == VK_TAB && pressed.win() && wParam == WM_KEYDOWN) {
 	//		// Must be run in the main thread because it calls SetTimer!
 	//		disableAnimationsForDurationOfWinTab();
 	//	}
 	//}
 
 	if (nKey >= VK_NUMPAD0 && nKey <= VK_NUMPAD9 && config.multiDesktopLikeApplicationSwitcher) {
-		if (wParam == WM_KEYDOWN && ctrlPressed()) {
+		if (wParam == WM_KEYDOWN && pressed.ctrl()) {
 			int taskId = nKey - VK_NUMPAD0 + '0';
-			bool needsWin = !winPressed();
+			bool needsWin = !pressed.win();
 			// Ctrl+Win+[taskId]
 			if (needsWin) kbddown(VK_RWIN, 0);
 			kbdpress(taskId, 0);
@@ -670,16 +624,8 @@ LRESULT CALLBACK LowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam) {
 }
 
 static void cancelAllKeys() {
-	kbdup(VK_LCONTROL, 0); lCtrlPressed = false;
-	kbdup(VK_RCONTROL, 0); rCtrlPressed = false;
-	kbdup(VK_LWIN, 0); lWinPressed = false;
-	kbdup(VK_RWIN, 0); rWinPressed = false;
-	//kbdup(VK_APPS, 0);
-	kbdup(VK_LMENU, 0); lAltPressed = false;
-	kbdup(VK_RMENU, 0); rAltPressed = false;
-	kbdup(VK_LSHIFT, 0); lShiftPressed = false;
-	kbdup(VK_RSHIFT, 0); rShiftPressed = false;
-	kbdup(VK_CAPITAL, 0); capsPressed = false;
+	for (BYTE vkCode : ModifierState::keys) kbdup(vkCode, 0);
+	pressed.reset();
 }
 
 void KbdHook::refresh() {

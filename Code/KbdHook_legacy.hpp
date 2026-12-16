@@ -197,13 +197,13 @@ static void legacy_showStatusInfo() {
 	TaskManager::RunLater([] {
 		std::vector<std::string> infos;
 
-		if (lCtrlPressed) infos.push_back("lCtrl");
-		if (rCtrlPressed) infos.push_back("rCtrl");
-		if (lWinPressed) infos.push_back("lWin");
-		if (rWinPressed) infos.push_back("rWin");
-		if (lShiftPressed) infos.push_back("lShift");
-		if (rShiftPressed) infos.push_back("rShift");
-		if (lAltPressed) infos.push_back("lAlt");
+		if (pressed.lCtrl) infos.push_back("lCtrl");
+		if (pressed.rCtrl) infos.push_back("rCtrl");
+		if (pressed.lWin) infos.push_back("lWin");
+		if (pressed.rWin) infos.push_back("rWin");
+		if (pressed.lShift) infos.push_back("lShift");
+		if (pressed.rShift) infos.push_back("rShift");
+		if (pressed.lAlt) infos.push_back("lAlt");
 
 		for (int i = 0x00; i <= 0xff; i++) {
 			if (GetAsyncKeyState(i) & 0x8000) {

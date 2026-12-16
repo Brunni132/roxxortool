@@ -74,7 +74,7 @@ void TaskManager::CancelNamedOnSameThread(NamedTask taskId) {
 	}
 }
 
-void TaskManager::RunNamedOnSameThread(NamedTask taskId, int delayMs, function<void()> code, function<void()> onFinish) {
+void TaskManager::RunNamedLaterOnSameThread(NamedTask taskId, function<void()> code, int delayMs, function<void()> onFinish) {
 	assert(delayMs > 0);	// Race condition may occur otherwise
 	CancelNamedOnSameThread(taskId);
 

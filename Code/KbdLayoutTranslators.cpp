@@ -1,5 +1,6 @@
 #include "Precompiled.h"
 #include "KbdLayoutTranslators.h"
+#include "KbdHook.h"
 #include "Utilities.h"
 
 static const WCHAR CHAR_UNBREAKABLE_SPACE = 0xA0;
@@ -115,7 +116,7 @@ bool LayoutTranslator::processKeyUp(int kbdVcode) {
 bool LayoutTranslator::processKeyDown(int kbdVcode, bool shiftPressed) {
 	if (kbdVcode == VK_RMENU) {
 		isRAltDown = true;
-		if (!lCtrlPressed) {
+		if (!KbdHook::modifiers().lCtrl) {
 			didForcePressLCtrl = true;
 			kbddown(VK_LCONTROL, 0);
 		}
