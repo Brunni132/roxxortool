@@ -16,7 +16,6 @@ static const int macBrightnessGamma[] = {
 struct MonitorInfo {
 	bool inited, useWmi;
 	int currentBrightness, maxBrightness, minBrightness, lastBrightness;
-	unsigned short gammaRamp[3 * 256];
 	char deviceName[1024];
 };
 
@@ -79,18 +78,14 @@ BOOL (WINAPI *SetMonitorRedGreenOrBlueGain)(
 	__in  DWORD dwNewGain
 	) = NULL;
 
-static void CALLBACK autoApplyTimer(HWND, UINT, UINT_PTR, DWORD);
-
 static const int MAX_MONITORS_NUM = 128;
 static MonitorInfo *monitors[MAX_MONITORS_NUM];
 static int currentMonitors = 0;
 static ULONGLONG lastReadTime;
-static bool hasBeenAttenuated = false;
-static UINT_PTR timerProcPtr = NULL;
 
 /******** Actual code ********/
 // Create the screen control structure
-void Monitor::init(int autoApplyGammaCurveDelay) {
+void Monitor::init() {
 	HMODULE lib = LoadLibrary("dxva2.dll");
 	GetMonitorCapabilities = (BOOL (WINAPI*)(HANDLE,LPDWORD,LPDWORD))GetProcAddress(lib, "GetMonitorCapabilities");
 	GetPhysicalMonitorsFromHMONITOR = (BOOL (WINAPI*)(HMONITOR,DWORD,LPPHYSICAL_MONITOR))GetProcAddress(lib, "GetPhysicalMonitorsFromHMONITOR");
@@ -103,9 +98,6 @@ void Monitor::init(int autoApplyGammaCurveDelay) {
 	// Read once
 	//if (config.brightnessCacheDuration != 0)
 	//	increaseBrightnessBy(0);
-	//autoApplyTimer(NULL, 0, 0, 0);
-	if (autoApplyGammaCurveDelay)
-		timerProcPtr = SetTimer(NULL, 0x1000, autoApplyGammaCurveDelay, autoApplyTimer);
 }
 
 static HMONITOR getCurrentMonitor() {
@@ -136,43 +128,6 @@ static PHYSICAL_MONITOR *getHandleToPhysicalMonitors(HMONITOR hMonitor, DWORD *o
 	return physicalMonitors;
 }
 
-static void GetGammaRampForDevice(const char *deviceName, unsigned short ramp[256 * 3]) {
-	if (config.resetDefaultGammaCurve) {
-	//	if (config.customGammaCurveGamma == 1.0f) {				// Speed optimization
-	//		for (int i = 0; i < 256 * 3; i++)
-	//			ramp[i] = config.customGammaCurveArray[i];
-	//	}
-	//	else {
-	//		for (int i = 0; i < 256 * 3; i++)
-	//			ramp[i] = (unsigned short) (pow((float) config.customGammaCurveArray[i] / 0xff00, config.customGammaCurveGamma) * 0xff00);
-	//	}
-		for (int i = 0; i < 256 * 3; i++)
-			ramp[i] = (i << 8) | i;
-	}
-	else {
-		HDC hDevice = CreateDC("DISPLAY", deviceName, NULL, NULL);
-		GetDeviceGammaRamp(hDevice, ramp);
-		DeleteDC(hDevice);
-	}
-}
-
-static void SetGammaRampForDevice(const char *deviceName, unsigned short initialRamp[3 * 256], int brightnessPercentage, bool forceApply) {
-	int brightness = brightnessPercentage * 256 / 100;
-	unsigned short values[3 * 256], *ptr = values;
-	for (int i = 0; i < 256 * 3; i++) {
-		unsigned short arrayVal = initialRamp[i] * brightness >> 8;
-		*ptr++ = arrayVal;
-	}
-	HDC hDevice = CreateDC("DISPLAY", deviceName, NULL, NULL);
-	if (forceApply) {
-		values[0] += 256;
-		SetDeviceGammaRamp(hDevice, values);
-		values[0] -= 256;
-	}
-	SetDeviceGammaRamp(hDevice, values);
-	DeleteDC(hDevice);
-}
-
 /**
  * Read the current information from the current monitor (the one on which the
  * mouse is).
@@ -180,7 +135,6 @@ static void SetGammaRampForDevice(const char *deviceName, unsigned short initial
  */
 static void sc_get(MonitorInfo *mi, HANDLE hPhysicalMonitor, MONITORINFO *monitorInfo) {
 	mi->useWmi = !config.useDdcCi || !GetMonitorBrightness(hPhysicalMonitor, (LPDWORD)&mi->minBrightness, (LPDWORD)&mi->currentBrightness, (LPDWORD)&mi->maxBrightness);
-	GetGammaRampForDevice(mi->deviceName, mi->gammaRamp);
 	if (mi->useWmi) {
 		int maxBright = 100, previousBrightness = mi->currentBrightness;
 		bool success = Wmi::GetBrightnessInfo(&mi->currentBrightness, &maxBright);
@@ -230,13 +184,6 @@ static void sc_set(MonitorInfo *mi, HANDLE hPhysicalMonitor, MONITORINFO *monito
 		else if (config.useDdcCi) {
 			SetMonitorBrightness(hPhysicalMonitor, monitorBrightness);
 		}
-		// Needs gamma ramp too?
-		bool needsGammaRamp = mi->lastBrightness < mi->minBrightness || mi->currentBrightness < 0;
-		if (needsGammaRamp || config.forceReapplyGammaOnBrightnessChange) {
-			int attenuation = mi->minBrightness - mi->currentBrightness;
-			SetGammaRampForDevice(mi->deviceName, mi->gammaRamp, min(100, 100 - attenuation), !needsGammaRamp && config.forceReapplyGammaOnBrightnessChange);
-			hasBeenAttenuated = attenuation > 0;
-		}
 		StatusWindow::showBrightness(mi->currentBrightness);
 		mi->lastBrightness = mi->currentBrightness;
 	}
@@ -258,27 +205,12 @@ static MonitorInfo *getMonitorInfoForName(const char *szDeviceName) {
 
 static bool shouldReadBrightnessNow(MonitorInfo *mi) {
 	if (!mi->inited) return true;
-	if (mi->currentBrightness < mi->minBrightness) return false;
 	if (config.brightnessCacheDuration == 0) return true;
 	// Reread after selected duration
 	ULONGLONG nowTime = GetTickCount64(), last = lastReadTime;
 	bool shouldRead = nowTime - lastReadTime >= ULONGLONG(config.brightnessCacheDuration);
 	lastReadTime = nowTime;
 	return shouldRead;
-}
-
-void Monitor::terminate() {
-	if (timerProcPtr) {
-		KillTimer(NULL, timerProcPtr);
-		timerProcPtr = NULL;
-	}
-	// Restore gamma if it was modified
-	if (hasBeenAttenuated) {
-		for (int i = 0; i < currentMonitors; i++) {
-			MonitorInfo *mi = monitors[i];
-			SetGammaRampForDevice(mi->deviceName, mi->gammaRamp, 100, false);
-		}
-	}
 }
 
 void Monitor::increaseBrightnessBy(int by) {
@@ -317,23 +249,11 @@ void Monitor::decreaseBrightnessBy(int by) {
 	if (shouldReadBrightnessNow(mi))
 		sc_get(mi, monitors->hPhysicalMonitor, &monitorInfo);
 	if (mi->inited) {
-		int allowedNegativeBy = config.allowNegativeBrightness ? 40 : 0;
 		mi->currentBrightness -= by;
-		if (mi->currentBrightness < mi->minBrightness - allowedNegativeBy)
-			mi->currentBrightness = mi->minBrightness - allowedNegativeBy;
+		if (mi->currentBrightness < mi->minBrightness)
+			mi->currentBrightness = mi->minBrightness;
 		if (mi->lastBrightness != mi->currentBrightness)
 			sc_set(mi, monitors->hPhysicalMonitor, &monitorInfo);
 	}
 	DestroyPhysicalMonitors(numMonitors, monitors);
-}
-
-void CALLBACK autoApplyTimer(HWND, UINT, UINT_PTR, DWORD) {
-	for (int i = 0; i < currentMonitors; i++) {
-		MonitorInfo *mi = monitors[i];
-		int attenuation = mi->minBrightness - mi->currentBrightness;
-		if (attenuation > 0 || hasBeenAttenuated) {
-			SetGammaRampForDevice(mi->deviceName, mi->gammaRamp, min(100, 100 - attenuation), false);
-			hasBeenAttenuated = attenuation > 0;
-		}
-	}
 }

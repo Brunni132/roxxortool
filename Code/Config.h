@@ -54,22 +54,18 @@ struct Config: public RefClass {
 	// Brightness control if a monitor supporting DDC/CI is connected.
 	bool brightnessControl;
 	int brightnessIncrementQuantity;
-	// Set this to true to reapply the gamma curve even when changing the brightness only (i.e. brightness >= 0)
-	bool forceReapplyGammaOnBrightnessChange;
 	// Keep the current brightness in cache for the following duration before rereading it (milliseconds)
 	long brightnessCacheDuration;
 	bool useDdcCi;
 	// Set that to true on a Mac, it will use a logarithmic scale ofr the brightness setting.
 	bool wmiLogarithmicBrightness;
-	// If false, just doesn't touch the gamma curve (unless you have useCustomGammaCurve)
-	bool allowNegativeBrightness;
 	// Enables smoother, volume control (necessary if the keyboard has volume control), optionally logarithmic if logarithmicVolume is true
 	bool smoothVolumeControl;
 	bool logarithmicVolume;
 	// For a single press, uses this value; for a press with Shift, does it 1 unit always.
 	float volumeIncrementQuantity;
 	bool winAltMToggleMic;
-	// Ctrl+Win+Shift+D toggles between light and dark: "no", "yes" (apps and Windows/taskbar) or "apps" (apps only)
+	// What the "Toggle dark/light theme" button of the Ctrl+Win+R menu affects: "apps" (apps only), otherwise apps and Windows/taskbar
 	ThemeToggle toggleDarkTheme;
 	// Ctrl+Win+Home: stop, End: play/pause, PgUp: previous, PgDn: next, F5: stop, F6: previous track, F7: next track, F8: play/pause, F11/F12 for volume down/up.
 	bool useSoftMediaKeys;
@@ -97,8 +93,6 @@ struct Config: public RefClass {
 	// Start screensaver using Insert key
 	bool startScreenSaverWithInsert;
 	bool altGraveToStickyAltTab;
-	// If set, doesn't use the current gamma curve as a base, but always resets it
-	bool resetDefaultGammaCurve;
 	bool disableCapsLock;
 	bool capsPageControls;
 	// CapsLock+J/K: previous/next virtual desktop, CapsLock+I: task view
@@ -109,8 +103,6 @@ struct Config: public RefClass {
 	int alternateWinKey;
 	bool winEscToFocusTaskbar;
 
-	// in milliseconds; 0 = disable
-	int autoApplyGammaCurveDelay;
 	bool japaneseMacBookPro;
 	bool japaneseMacKeyboard;
 	bool japaneseWindowsKeyboard;

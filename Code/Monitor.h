@@ -3,14 +3,8 @@
 namespace Monitor {
 	/**
 	 * Initialize the system. Call this once at beginning.
-	 * @param autoApplyGammaCurveDelay if non null, the gamma curve for all detected
-	 * monitors will be reapplied at this interval in milliseconds
 	 */
-	void init(int autoApplyGammaCurveDelay);
-	/**
-	 * To be called at the very end.
-	 */
-	void terminate();
+	void init();
 	/**
 	 * Increase the brightness of the display under the mouse, and apply it to the
 	 * display.

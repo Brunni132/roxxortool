@@ -132,9 +132,6 @@ JsonWriterNode AltGrMapping::toJson() const {
 }
 
 void Config::process(ProcessContext& context, JsonNode *obj, JsonWriterNode *serializer) {
-	//unsigned short defaultGammaCurve[3 * 256];
-	//memset(defaultGammaCurve, 0, sizeof(defaultGammaCurve));
-
 	bool success =
 		DEFINE_PROPERTY(toggleHideFolders, true)
 		//|| DEFINE_PROPERTY(rightCtrlContextMenu, false)
@@ -148,10 +145,7 @@ void Config::process(ProcessContext& context, JsonNode *obj, JsonWriterNode *ser
 		|| DEFINE_PROPERTY(wmiLogarithmicBrightness, false)
 		|| DEFINE_PROPERTY(useDdcCi, true)
 		|| DEFINE_PROPERTY(brightnessIncrementQuantity, 5)
-		|| DEFINE_PROPERTY(allowNegativeBrightness, false)
-		|| DEFINE_PROPERTY(autoApplyGammaCurveDelay, 0)
 		|| DEFINE_PROPERTY(useSoftMediaKeys, false)
-		|| DEFINE_PROPERTY(forceReapplyGammaOnBrightnessChange, false)
 		|| DEFINE_PROPERTY(reloadConfigWithCtrlWinR, true)
 		|| DEFINE_PROPERTY(iAmAMac, false)
 		|| DEFINE_PROPERTY(multiDesktopLikeApplicationSwitcher, true)
@@ -174,7 +168,6 @@ void Config::process(ProcessContext& context, JsonNode *obj, JsonWriterNode *ser
 		|| DEFINE_PROPERTY(winSSuspendsSystem, false)
 		|| DEFINE_PROPERTY(doNotUseWinSpace, false)
 		|| DEFINE_PROPERTY(altGrMappings, defaultAltGrMappings())
-		|| DEFINE_PROPERTY(resetDefaultGammaCurve, false)
 		|| DEFINE_PROPERTY(scrollAccelerationEnabled, false)
 		|| DEFINE_PROPERTY(scrollAccelerationFactor, 0.0f)
 		|| DEFINE_PROPERTY(scrollAccelerationIntertia, 50)

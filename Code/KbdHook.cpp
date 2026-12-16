@@ -2,7 +2,6 @@
 #include "Precompiled.h"
 #include "KbdHook.h"
 #include "AudioMixer.h"
-#include "ColorEffect.h"
 #include "QuickMenu.h"
 #include "Config.h"
 #include "KbdLayoutTranslators.h"
@@ -298,19 +297,6 @@ static LRESULT processKey(int nCode, WPARAM wParam, LPARAM lParam) {
 	// From there on, do not execute while in a remote desktop environment
 	if (ForegroundWindow::isRemoteDesktop()) {
 		return CallNextHookEx(NULL, nCode, wParam, lParam);
-	}
-
-	if (nKey == 'D' && isDown && pressed.matches(Mod::Ctrl | Mod::Win | Mod::Shift)
-		&& config.toggleDarkTheme != ThemeToggle::No) {
-		// Not from the hook: notifying every app can take a while
-		const bool appsOnly = config.toggleDarkTheme == ThemeToggle::Apps;
-		TaskManager::RunLater([appsOnly] { Desktop::ToggleDarkTheme(appsOnly); }, 0);
-		return 1;
-	}
-
-	if (nKey == 'G' && isDown && pressed.matches(Mod::Ctrl | Mod::Win)) {
-		TaskManager::RunLaterOnSameThread(ColorEffect::showWindow);
-		return 1;
 	}
 
 	if (!config.altGrMappings.entries.empty()) {
@@ -668,12 +654,10 @@ void KbdHook::start() {
 	cancelAllKeys(); // can be useful in case the hook messed up something
 	installHook(g_hHook, WH_KEYBOARD_LL, LowLevelKeyboardProc);
 	if (config.brightnessControl)
-		Monitor::init(config.autoApplyGammaCurveDelay);
+		Monitor::init();
 }
 
 void KbdHook::terminate() {
-	if (config.brightnessControl)
-		Monitor::terminate();
 	UnhookWindowsHookEx(g_hHook);
 	g_hHook = NULL;
 	cancelAllKeys();
