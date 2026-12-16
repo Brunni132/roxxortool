@@ -7,6 +7,9 @@
 #include "ForegroundWindow.h"
 #include <CommCtrl.h>
 
+// If the side button is pressed longer than that, it gets taken as a "next" button (closes alt+tab).
+constexpr DWORD TAP_MAX_DURATION_MS = 300;
+
 static HHOOK hHook;
 
 static void cancelAltTab() {
@@ -21,8 +24,8 @@ static void cancelAltTab() {
 }
 
 static void showStickyAltTab() {
-	constexpr int cancelableAfterMs = 250;
-	TaskManager::RunNamedLaterOnSameThread(TASKID_TASK_SWITCH, cancelAltTab, cancelableAfterMs);
+	// Held longer than a tap: cancel the Alt+Tab and send a normal forward click instead
+	TaskManager::RunNamedLaterOnSameThread(TASKID_TASK_SWITCH, cancelAltTab, TAP_MAX_DURATION_MS);
 	TaskManager::RunLaterOnSameThread([] {
 		MySendInput({
 			{ .type = INPUT_KEYBOARD, .ki = { .wVk = VK_LCONTROL } },

@@ -14,6 +14,9 @@
 #include "PowrProf.h"
 #include "ForegroundWindow.h"
 
+// A key (or mouse button) held for less than this is a tap, longer is a hold. Used to "cancel" caps lock & right shift unless the press is short.
+constexpr DWORD TAP_MAX_DURATION_MS = 300;
+
 static const char* SETTINGS_REGISTRY_KEY = "Software\\RoxxorTool";
 static const char* PREVENT_NATIVE_KEYS_VALUE = "PreventNativeKeys";
 static DWORD preventNativeKeys = false;
@@ -112,7 +115,8 @@ static void saveRegistryBackedVars() {
 
 static HHOOK g_hHook;
 
-LRESULT CALLBACK LowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam) {
+// Returns 0 if the key goes on to Windows (as CallNextHookEx), nonzero if it's eaten
+static LRESULT processKey(int nCode, WPARAM wParam, LPARAM lParam) {
 	// Not something for us
 	if (nCode != HC_ACTION) return CallNextHookEx(NULL, nCode, wParam, lParam);
 
@@ -184,30 +188,40 @@ LRESULT CALLBACK LowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam) {
 
 	// Injected keys (e.g. from Chrome Remote Desktop) are ignored: the machine they come from already handles right Shift
 	if (config.rightShiftContextMenu && !(kbd->flags & LLKHF_INJECTED)) {
-		static bool pressedAnotherKeySince = false;
-		// Remappe Alt droit => context menu
+		static bool rShiftIsDown = false, pressedAnotherKeySince = false;
+		static DWORD pressTime = 0;
+		// A tap on right Shift (no other key, short enough) opens the context menu
 		if (nKey == VK_RSHIFT) {
 			if (wParam == WM_KEYDOWN) {
-				pressedAnotherKeySince = false;
+				if (!rShiftIsDown) { // Not on auto-repeat
+					pressedAnotherKeySince = false;
+					pressTime = kbd->time;
+				}
+				rShiftIsDown = true;
 			}
-			else if (wParam == WM_KEYUP && !pressedAnotherKeySince) {
-				// Au keyup, on presse un context menu (93)
-				TaskManager::RunLater([] {
-					bool needsLeftShift = config.rightShiftContextMenuOpensExtendedMenu && !pressed.lShift;
-					if (needsLeftShift) kbddown(VK_LSHIFT);
-					kbdpress(VK_APPS);
-					if (needsLeftShift) kbdup(VK_LSHIFT);
-				});
+			else if (wParam == WM_KEYUP) {
+				rShiftIsDown = false;
+				if (!pressedAnotherKeySince && kbd->time - pressTime < TAP_MAX_DURATION_MS) {
+					TaskManager::RunLater([] {
+						bool needsLeftShift = config.rightShiftContextMenuOpensExtendedMenu && !pressed.lShift;
+						if (needsLeftShift) kbddown(VK_LSHIFT);
+						kbdpress(VK_APPS);
+						if (needsLeftShift) kbdup(VK_LSHIFT);
+					});
+				}
 			}
 		}
 		else if (wParam == WM_KEYDOWN && nKey != VK_LSHIFT) // Note: you can tap rshift while holding lshift, which shows the classic or extended context menu
 			pressedAnotherKeySince = true;
 	}
 
-	// CapsLock used as a modifier. It is always eaten, and a lone tap is replayed on release (unless disableCapsLock),
-	// so that CapsLock only toggles when it wasn't combined with one of our keys
+	// CapsLock used as a modifier. It is always eaten, and replayed on release (unless disableCapsLock) only if it was
+	// a tap: no other key pressed in the meantime and released quickly enough, like rightShiftContextMenu
 	if (config.capsPageControls || config.capsDesktopSwitcher) {
-		static bool capsIsDown = false, capsHasHadEffect = false;
+		static bool capsIsDown = false, pressedAnotherKeySince = false;
+		static DWORD capsPressTime = 0;
+
+		if (capsIsDown && isDown && nKey != VK_CAPITAL) pressedAnotherKeySince = true;
 
 		if (config.capsPageControls) {
 			// Prevent native keys from working, except with CapsLock (which is when we send our translations)
@@ -224,13 +238,16 @@ LRESULT CALLBACK LowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam) {
 		}
 
 		if (nKey == VK_CAPITAL) {
-			if (capsIsDown && isUp && !capsHasHadEffect && !config.disableCapsLock) {
+			if (isDown && !capsIsDown) { // Not on auto-repeat
+				pressedAnotherKeySince = false;
+				capsPressTime = kbd->time;
+			}
+			if (capsIsDown && isUp && !pressedAnotherKeySince && kbd->time - capsPressTime < TAP_MAX_DURATION_MS && !config.disableCapsLock) {
 				TaskManager::RunLaterOnSameThread([] {
 					kbdpress(VK_CAPITAL);
 				});
 			}
 			capsIsDown = isDown;
-			capsHasHadEffect = false;
 			return 1;
 		}
 
@@ -243,7 +260,6 @@ LRESULT CALLBACK LowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam) {
 			MySendInput({
 				{ .type = INPUT_KEYBOARD, .ki = { .wVk = WORD(targets[nKey - VK_LEFT]), .dwFlags = DWORD(isDown ? 0 : KEYEVENTF_KEYUP) } },
 			}, false);
-			capsHasHadEffect = true;
 			// The arrow key-up goes through: harmless, and the arrow can't stick if it was pressed before Caps
 			if (isDown) return 1;
 		}
@@ -251,17 +267,14 @@ LRESULT CALLBACK LowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam) {
 		if (config.capsDesktopSwitcher && capsIsDown) {
 			if (nKey == 'J' && isDown) {
 				Desktop::SwitchToAdjacentDesktop(-1);
-				capsHasHadEffect = true;
 				return 1;
 			}
 			else if (nKey == 'K' && isDown) {
 				Desktop::SwitchToAdjacentDesktop(+1);
-				capsHasHadEffect = true;
 				return 1;
 			}
 			else if (nKey == 'I' && isDown) {
 				Desktop::ShowTaskView();
-				capsHasHadEffect = true;
 				return 1;
 			}
 		}
@@ -617,6 +630,23 @@ LRESULT CALLBACK LowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam) {
 
 	// wParam will contain the virtual key code.
 	return CallNextHookEx(NULL, nCode, wParam, lParam);
+}
+
+LRESULT CALLBACK LowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam) {
+	const LRESULT result = processKey(nCode, wParam, lParam);
+
+	// Any Caps Lock press that reaches Windows toggles it, whether it's a real one or one we sent
+	const KBDLLHOOKSTRUCT* kbd = (const KBDLLHOOKSTRUCT*)lParam;
+	if (nCode == HC_ACTION && kbd->vkCode == VK_CAPITAL && result == 0) {
+		static bool capsIsDown = false;
+		const bool isDown = wParam == WM_KEYDOWN || wParam == WM_SYSKEYDOWN;
+		if (isDown && !capsIsDown) { // Not on auto-repeat
+			// Read once Windows has processed the key
+			TaskManager::RunLaterOnSameThread([] { StatusWindow::showCapsLock(GetKeyState(VK_CAPITAL) & 1); }, 10);
+		}
+		capsIsDown = isDown;
+	}
+	return result;
 }
 
 static void cancelAllKeys() {

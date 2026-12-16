@@ -14,7 +14,7 @@ This tool focuses on very basic functionality that is usually not covered by oth
 	- `scrollAccelerationIntertia`: this sets the scroll rate necessary to accelerate the scrolling. The smaller the value, the less you'll see acceleration, and the quicker it will stop once you release it. You can build momentum by scrolling repeatedly with a higher value (> 50).
 	- `scrollAccelerationMaxScrollFactor`: limits the maximum scrolling rate.
 	- `scrollAccelerationSendMultipleMessages`: by default it uses the precise scrolling as offered by Windows, but you may set this to true to simulate an accelerated scroll by multiple simple scroll actions.
-- `altTabWithMouseButtons`: press the forward button on your mouse to open the app selector. Press for longer (250ms or more) to do a standard forward command.
+- `altTabWithMouseButtons`: press the forward button on your mouse to open the app selector. Press for longer to do a standard forward command.
 	-> Press Ctrl and the forward mouse button to open the task switcher (Win+Tab) instead. Note that it works with TeamViewer and RustDesk, allowing you to "escape" the input focus to the guest.
 - `toggleDarkTheme`: set to "no" to disable. Set to "yes" and Ctrl+Win+Shift+D toggles between the dark and light theme. Set to "apps" to only toggle theme for apps, not the task bar/start menu/etc. An info popup will confirm the effect.
 - `brightnessControl`: enables controlling the brightness of your screen through Ctrl+Win+F9 and F10. It can be used either for your internal panel (possibly replacing the manufacturer tool if it proves to be badly designed or a resource hog like often), either for your external screen. The screen affected by this command is the one on which the active window is. Note that this won't work on a TV since the DDC/CI protocol is not supported. It will work on most monitors though, but you might have to enable the DDC/CI option somewhere from the OSD to enable for that. Try it if the brightness is stuck to 0.
@@ -36,7 +36,7 @@ This tool focuses on very basic functionality that is usually not covered by oth
 - `iAmAMac`: various useful stuff if you have a Mac, especially portable.
 	- Eats accidental key presses due to poor hardware handling of the Fn key (this bug has been there for years and is still present). For instance, if you press Fn+Right (=End) and you release Fn slightly before you release the right key, an additional Right key press will be registered, putting your cursor not at the end of the line but the beginning of the next one. When typing quickly, this can be a hassle. The same happens with all other keys (Delete vs Backspace, etc.). Your text editing skills should double after having enabled this option.
 	- If using this administrator rights are recommended since the tool may easily get confused in case the system doesn't forward some events.
-- `rightShiftContextMenu`: A quick press on the right shift key without other key in the meantime will trigger a virtual keypress on the "context menu" key, which is present on desktop keyboards yet absent from some laptops.
+- `rightShiftContextMenu`: A quick press (less than 250 ms) on the right shift key without other key in the meantime will trigger a virtual keypress on the "context menu" key, which is present on desktop keyboards yet absent from some laptops.
 -	- `rightShiftContextMenuOpensExtendedMenu`: opens the extended context menu instead of the default, simplified one (like on Windows 10, and with the extra options like "Copy as Path" on files). Unfortunately, this prevents menus from opening in some apps, so I would recommend against enabling this. Instead, just press the left shift key and then tap the right shift key to open the extended menu.
 - `winEOpensThisPC`: press Win+E to open the "My PC" view (default on some Windows installations, but not if you have set the Windows Explorer to default open to "Home" or "Libraries").
 - `winEOpensYourFiles`: press Win+E to open your profile folder (there is no option to make your profile folder be the default to open).
@@ -66,10 +66,10 @@ This tool focuses on very basic functionality that is usually not covered by oth
 	- `capsPageControls`: allows to use Caps as an alternate Fn key. Then, you can use Caps+Up/Down to perform a PageUp / PageDown, and Caps+Left/Right to perform Home and End. Useful for some keyboards with unintuitive layouts, like Dell laptops.
 	- Note: if you press Ctrl+Win+Insert, this toggles the ability to use the real keys. Use this if your laptop has impractically-placed PgUp/PgDn/Home/End keys which you want to disable, so that you may only use Caps+arrows instead.
 	- `capsDesktopSwitcher`: When enabled, you can use Caps Lock+J to move one desktop left, K for a desktop right and I for the task view (Win+Tab), even in a remote desktop app such as Chrome Remote Desktop.
-	- Note: if any of the options above is enabled, even if `disableCapsLock` is false, Caps Lock will not be toggled if you press one of the recognized shortcuts (ex. Caps+J, Caps+Up).
+	- Note: if any of the options above is enabled, Caps Lock only toggles on a short press, without having pressed any other key in the meantime (like `rightShiftContextMenu`), and never if `disableCapsLock` is true.
 - `winEscToFocusTaskbar`: press Win+Esc to "take away" (escape) the focus of the current window (it will focus on the taskbar instead).
 - `disableWinKey`: If set to non-zero, disables the Windows key but only for a short press; still allows it to open if the following char is pressed along it (key code is the value of disableWinKey -> example 32 means you need to press win+space and the start menu will show).
-- `disableCopilotKey`: if set to true, replaces the Copilot (dedicated key) by a right Ctrl key.
+- `disableCopilotKey`: if set to true, replaces the Copilot (dedicated key) by a right Right Win key.
 - `alternateWinKey`: If set to non-zero, the code of a key which will trigger the windows menu (ex. 129 = F18).
 
 Additional (not as good, please shout out if you use them else I might remove them in the future):

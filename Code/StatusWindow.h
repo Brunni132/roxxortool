@@ -3,6 +3,7 @@
 namespace StatusWindow {
 	extern void showBrightness(int brightnessLevel);
 	extern void showVolume(bool logarithmic, double volumeLevel);
+	extern void showCapsLock(bool enabled);
 	extern void ShowBlocked();
 
 	extern void showMessage(const char *message, int timeToLeaveOpen);

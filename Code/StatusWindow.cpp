@@ -402,6 +402,10 @@ void StatusWindow::ShowBlocked() {
 	post("CapsLock set; ignoring keystroke", 2000, true);
 }
 
+void StatusWindow::showCapsLock(bool enabled) {
+	post(enabled ? "Caps Lock on" : "Caps Lock off", 1000);
+}
+
 void StatusWindow::showMessage(const char *message, int timeToLeaveOpen) {
 	post(message, timeToLeaveOpen);
 }
