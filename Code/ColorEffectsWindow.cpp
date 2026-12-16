@@ -23,7 +23,7 @@ static struct Setting {
 	{ "ColorTemperature", 25, 100, 65, 65 },
 };
 enum { BLACK_LEVEL, ADDITION, MULTIPLICATION, SATURATION, TEMPERATURE, SETTING_COUNT };
-static bool disabled; // With the Disable button, the screen is shown unmodified. Not saved: the colors come back when the app restarts
+static bool disabled; // With the "Temp. disable" checkbox checked, the screen is shown unmodified. Not saved: the colors come back when the app restarts
 
 // Below this brightness of white (in hundredths, multiplication + addition), the settings aren't applied,
 // as the screen would be too dark to see anything, including this window to fix them
@@ -99,6 +99,7 @@ static void apply() {
 // Window drawn like the status window. Sizes are in pixels at 100% scaling
 constexpr int PADDING = 20, WIDTH = 360, LABEL_HEIGHT = 22, SLIDER_HEIGHT = 32;
 constexpr int BUTTON_GAP = 8, BUTTON_WIDTH = 96, BUTTON_HEIGHT = 30, BUTTON_RADIUS = 4;
+constexpr int CHECKBOX_SIZE = 20, CHECKBOX_RADIUS = 4, CHECKBOX_GAP = 8, CHECK_SIZE = 12;
 constexpr int THUMB_RADIUS = 10, THUMB_DOT_RADIUS = 5, THUMB_DOT_DRAGGED_RADIUS = 7, TRACK_THICKNESS = 4;
 constexpr int PAGE_STEP = 5; // a click beside the thumb or PgUp/PgDn: 0.05, or 500 K
 
@@ -106,7 +107,7 @@ static HWND window;
 static int draggedSlider = -1;
 static bool resetPressed, unclipPressed, togglePressed;
 // Keyboard focus: the sliders, then the buttons. The focus ring only shows once the keyboard was used, like in Windows
-enum { FOCUS_UNCLIP = SETTING_COUNT, FOCUS_TOGGLE, FOCUS_RESET, FOCUS_COUNT };
+enum { FOCUS_TOGGLE = SETTING_COUNT, FOCUS_UNCLIP, FOCUS_RESET, FOCUS_COUNT }; // in the order of the row
 static int focused;
 static bool showFocus;
 
@@ -138,15 +139,21 @@ struct Layout {
 		const int top = scale(PADDING + SETTING_COUNT * (LABEL_HEIGHT + SLIDER_HEIGHT) + BUTTON_GAP);
 		return { scale(WIDTH - PADDING - BUTTON_WIDTH), top, scale(WIDTH - PADDING), top + scale(BUTTON_HEIGHT) };
 	}
-	RECT toggle() const { // left of Reset
+	RECT unclip() const { // left of Reset
 		RECT rect = reset();
 		OffsetRect(&rect, -scale(BUTTON_WIDTH + BUTTON_GAP), 0);
 		return rect;
 	}
-	RECT unclip() const { // left of Disable
-		RECT rect = toggle();
-		OffsetRect(&rect, -scale(BUTTON_WIDTH + BUTTON_GAP), 0);
+	RECT toggle() const { // the "Temp. disable" checkbox and its label, at the start of the row
+		RECT rect = reset();
+		rect.left = scale(PADDING);
+		rect.right = unclip().left - scale(BUTTON_GAP);
 		return rect;
+	}
+	RECT checkbox() const {
+		const RECT row = toggle();
+		const int top = (row.top + row.bottom - scale(CHECKBOX_SIZE)) / 2;
+		return { row.left, top, row.left + scale(CHECKBOX_SIZE), top + scale(CHECKBOX_SIZE) };
 	}
 	SIZE size() const {
 		return { scale(WIDTH), scale(PADDING + SETTING_COUNT * (LABEL_HEIGHT + SLIDER_HEIGHT) + BUTTON_GAP + BUTTON_HEIGHT + PADDING) };
@@ -244,9 +251,29 @@ static void paint(HWND hWnd) {
 			Flyout::drawText(hWnd, dc, text, button, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX, !enabled);
 		};
 		drawButton(layout.unclip(), "Unclip", unclipPressed, clips());
-		drawButton(layout.toggle(), disabled ? "Enable" : "Disable", togglePressed || disabled); // looks pressed while disabled
 		drawButton(layout.reset(), "Reset", resetPressed);
 
+		// "Temp. disable" checkbox: filled with the accent color and a check mark when checked (disabled), else an outline
+		const RECT box = layout.checkbox(), toggle = layout.toggle();
+		const double boxRadius = layout.scale(CHECKBOX_RADIUS);
+		if (disabled) fill(box.left, box.top, box.right, box.bottom, boxRadius, accent, togglePressed ? 200 : 255);
+		else {
+			fill(box.left, box.top, box.right, box.bottom, boxRadius, contrast, togglePressed ? 25 : 10);
+			fill(box.left, box.top, box.right, box.bottom, boxRadius, contrast, 140, layout.scale(1));
+		}
+		if (disabled) {
+			// Segoe MDL2 Assets: on Windows 10 and 11
+			HFONT iconFont = CreateFontW(-layout.scale(CHECK_SIZE), 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
+				OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Segoe MDL2 Assets");
+			SelectObject(dc, iconFont);
+			Flyout::drawText(hWnd, dc, "\uE73E", box, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX, false,
+				dark ? RGB(0, 0, 0) : RGB(255, 255, 255)); // contrasts with the accent color, which is lighter in dark mode
+			SelectObject(dc, font);
+			DeleteObject(iconFont);
+		}
+		RECT label = toggle;
+		label.left = box.right + layout.scale(CHECKBOX_GAP);
+		Flyout::drawText(hWnd, dc, "Temp. disable", label, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
 		if (showFocus) {
 			const RECT item = focused == FOCUS_UNCLIP ? layout.unclip() : focused == FOCUS_TOGGLE ? layout.toggle()
 				: focused == FOCUS_RESET ? layout.reset() : layout.slider(focused);

@@ -457,14 +457,15 @@ COLORREF Flyout::accentColor() {
 	return color;
 }
 
-void Flyout::drawText(HWND hWnd, HDC dc, const char* text, RECT rect, UINT format, bool dimmed) {
+void Flyout::drawText(HWND hWnd, HDC dc, const char* text, RECT rect, UINT format, bool dimmed, COLORREF color) {
 	WCHAR wideText[256];
 	MultiByteToWideChar(CP_UTF8, 0, text, -1, wideText, numberof(wideText));
 	HTHEME theme = OpenThemeData(hWnd, L"WINDOW");
 	if (!theme) return;
 	DTTOPTS options = { sizeof(options) };
 	options.dwFlags = DTT_COMPOSITED | DTT_TEXTCOLOR;
-	options.crText = dimmed ? (darkTheme ? RGB(120, 120, 120) : RGB(160, 160, 160)) : darkTheme ? RGB(255, 255, 255) : RGB(27, 27, 27);
+	options.crText = color != CLR_INVALID ? color
+		: dimmed ? (darkTheme ? RGB(120, 120, 120) : RGB(160, 160, 160)) : darkTheme ? RGB(255, 255, 255) : RGB(27, 27, 27);
 	DrawThemeTextEx(theme, dc, 0, 0, wideText, -1, format, &rect, &options);
 	CloseThemeData(theme);
 }
