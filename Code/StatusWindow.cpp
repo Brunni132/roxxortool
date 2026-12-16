@@ -5,6 +5,7 @@
 #include <dwmapi.h>
 #include <uxtheme.h>
 #include <algorithm>
+#include <cmath>
 #include <memory>
 #include <string>
 
@@ -466,4 +467,29 @@ void Flyout::drawText(HWND hWnd, HDC dc, const char* text, RECT rect, UINT forma
 	options.crText = dimmed ? (darkTheme ? RGB(120, 120, 120) : RGB(160, 160, 160)) : darkTheme ? RGB(255, 255, 255) : RGB(27, 27, 27);
 	DrawThemeTextEx(theme, dc, 0, 0, wideText, -1, format, &rect, &options);
 	CloseThemeData(theme);
+}
+
+// Antialiased rounded rectangle, blended over the premultiplied pixels (GDI shapes would stay transparent on the backdrop)
+void Flyout::fillRoundRect(RGBQUAD* pixels, int stride, const RECT& clip,
+	double left, double top, double right, double bottom, double radius, COLORREF color, BYTE opacity, double outline) {
+	const double centerX = (left + right) / 2, centerY = (top + bottom) / 2;
+	const double innerHalfWidth = (right - left) / 2 - radius, innerHalfHeight = (bottom - top) / 2 - radius;
+	const int fromY = (std::max)(int(floor(top)), int(clip.top)), toY = (std::min)(int(ceil(bottom)), int(clip.bottom));
+	const int fromX = (std::max)(int(floor(left)), int(clip.left)), toX = (std::min)(int(ceil(right)), int(clip.right));
+	for (int y = fromY; y < toY; y++) {
+		for (int x = fromX; x < toX; x++) {
+			// Signed distance from the pixel center to the edge
+			const double dx = fabs(x + 0.5 - centerX) - innerHalfWidth, dy = fabs(y + 0.5 - centerY) - innerHalfHeight;
+			const double distance = hypot((std::max)(dx, 0.0), (std::max)(dy, 0.0)) + (std::min)((std::max)(dx, dy), 0.0) - radius;
+			// An outline is the shape minus the same shape shrunk by its thickness
+			const double coverage = std::clamp(0.5 - distance, 0.0, 1.0) - (outline > 0 ? std::clamp(0.5 - distance - outline, 0.0, 1.0) : 0);
+			const double alpha = coverage * opacity / 255;
+			if (alpha <= 0) continue;
+			RGBQUAD& pixel = pixels[y * stride + x];
+			pixel.rgbRed = BYTE(GetRValue(color) * alpha + pixel.rgbRed * (1 - alpha) + 0.5);
+			pixel.rgbGreen = BYTE(GetGValue(color) * alpha + pixel.rgbGreen * (1 - alpha) + 0.5);
+			pixel.rgbBlue = BYTE(GetBValue(color) * alpha + pixel.rgbBlue * (1 - alpha) + 0.5);
+			pixel.rgbReserved = BYTE(255 * alpha + pixel.rgbReserved * (1 - alpha) + 0.5);
+		}
+	}
 }

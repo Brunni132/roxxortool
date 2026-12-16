@@ -3,6 +3,7 @@
 #include "KbdHook.h"
 #include "AudioMixer.h"
 #include "ColorEffect.h"
+#include "QuickMenu.h"
 #include "Config.h"
 #include "KbdLayoutTranslators.h"
 #include "Main.h"
@@ -413,7 +414,7 @@ static LRESULT processKey(int nCode, WPARAM wParam, LPARAM lParam) {
 		printf("Current wnd class: %s, title: %s%s\n", window.getClassName(), window.getTitle(), ForegroundWindow::isRemoteDesktop() ? " (Remote Desktop)" : "");
 #endif
 
-		Main::editConfigAndRelaunch();
+		TaskManager::RunLaterOnSameThread(QuickMenu::show);
 		return 1;
 	}
 
