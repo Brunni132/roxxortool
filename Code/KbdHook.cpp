@@ -159,7 +159,7 @@ LRESULT CALLBACK LowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam) {
 			: wParam == WM_SYSKEYDOWN ? "S🔽" : wParam == WM_SYSKEYUP ? "S🔼" : "?";
 		printf("%s: %s (vk=%02x sc=%02x%s%s)\n", type,
 			getKeyName(nKey, kbd->scanCode, kbd->flags & LLKHF_EXTENDED).c_str(), nKey, kbd->scanCode,
-			kbd->dwExtraInfo == ROXXOR_KEY_MARKER ? ", ours" : "",
+			kbd->dwExtraInfo == ROXXOR_KEY_MARKER ? ", ours" : kbd->flags & LLKHF_INJECTED ? ", inj." : "",
 			TaskManager::IsRemoteWindowActive() ? ", remote" : "");
 	}
 #endif
@@ -209,7 +209,7 @@ LRESULT CALLBACK LowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam) {
 
 	// Keyboard translation services, must be run before everything else
 	if (config.japaneseMacBookPro || config.japaneseWindowsKeyboard || config.japaneseMacKeyboard) {
-		legacy_handleJapaneseKeyboards(isDown, isUp, kbd);
+		if (legacy_handleJapaneseKeyboards(isDown, isUp, kbd)) return 1;
 	}
 
 	if (config.disableCopilotKey) {
@@ -244,7 +244,8 @@ LRESULT CALLBACK LowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam) {
 		return 1;
 	}
 
-	if (config.rightShiftContextMenu) {
+	// Injected keys (e.g. from Chrome Remote Desktop) are ignored: the machine they come from already handles right Shift
+	if (config.rightShiftContextMenu && !(kbd->flags & LLKHF_INJECTED)) {
 		static bool pressedAnotherKeySince = false;
 		// Remappe Alt droit => context menu
 		if (nKey == VK_RSHIFT) {
@@ -269,7 +270,7 @@ LRESULT CALLBACK LowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam) {
 		static bool capsIsDown = false, capsHasHadEffect = false;
 
 		// Prevent native keys from working, except with CapsLock (which is when we send our translations)
-		if (preventNativeKeys && !capsIsDown && (nKey == VK_PRIOR || nKey == VK_NEXT || nKey == VK_HOME || nKey == VK_END)) return 1;
+		if (preventNativeKeys && !capsIsDown && isDown && (nKey == VK_PRIOR || nKey == VK_NEXT || nKey == VK_HOME || nKey == VK_END)) return 1;
 
 		if (ctrlWinPressed() && nKey == VK_INSERT) {
 			if (wParam == WM_KEYDOWN) {
@@ -291,30 +292,20 @@ LRESULT CALLBACK LowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam) {
 			return 1;
 		}
 
-		if (capsIsDown) {
+		// Caps+arrows. An arrow stays translated until released, even if Caps is released first
+		static bool translated[4]; // Left, Up, Right, Down (VK order)
+		if (nKey >= VK_LEFT && nKey <= VK_DOWN && ((capsIsDown && isDown) || translated[nKey - VK_LEFT])) {
+			static const int targets[] = { VK_HOME, VK_PRIOR, VK_END, VK_NEXT };
+			translated[nKey - VK_LEFT] = isDown;
 			// Sent without our marker, so that we process them too (e.g. Ctrl+Win+PgUp with useSoftMediaKeys)
-			auto method = [isDown](int vkCode) { sendKeyEvent(vkCode, 0, isDown ? 0 : KEYEVENTF_KEYUP, false); };
-			if (nKey == VK_UP) {
-				method(VK_PRIOR);
-				capsHasHadEffect = true;
-				return 1;
-			}
-			else if (nKey == VK_DOWN) {
-				method(VK_NEXT);
-				capsHasHadEffect = true;
-				return 1;
-			}
-			else if (nKey == VK_LEFT) {
-				method(VK_HOME);
-				capsHasHadEffect = true;
-				return 1;
-			}
-			else if (nKey == VK_RIGHT) {
-				method(VK_END);
-				capsHasHadEffect = true;
-				return 1;
-			}
-			else if (nKey == 'J' && isDown) {
+			sendKeyEvent(targets[nKey - VK_LEFT], 0, isDown ? 0 : KEYEVENTF_KEYUP, false);
+			capsHasHadEffect = true;
+			// The arrow key-up goes through: harmless, and the arrow can't stick if it was pressed before Caps
+			if (isDown) return 1;
+		}
+
+		if (capsIsDown) {
+			if (nKey == 'J' && isDown) {
 				Desktop::SwitchToAdjacentDesktop(-1);
 				capsHasHadEffect = true;
 				return 1;
@@ -501,11 +492,13 @@ LRESULT CALLBACK LowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam) {
 	if (config.winEOpensYourFiles && isDown && winOnlyPressed() && nKey == 'E') {
 		preventStartMenu();
 		WindowsExplorer::showHomeFolderWindow();
+		return 1;
 	}
 
 	if (config.winFOpensYourFiles && isDown && winOnlyPressed() && nKey == 'F') {
 		preventStartMenu();
 		WindowsExplorer::showHomeFolderWindow();
+		return 1;
 	}
 
 	if (config.winEOpensThisPC && isDown && winOnlyPressed() && nKey == 'E') {
