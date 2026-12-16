@@ -2,6 +2,7 @@
 #include "KbdHook.h"
 #include "MouseHook.h"
 #include "Utilities.h"
+#include <mutex>
 
 using std::list;
 using namespace TaskManager;
@@ -18,23 +19,31 @@ static HANDLE hThread = NULL;
 static HANDLE hQueueReadyEvent = NULL;
 static bool exitRequested = false;
 static list<Action> actionQueue;
+static std::mutex queueMutex; // Protects actionQueue
 
 static DWORD WINAPI ActionWorkerThread(LPVOID lpParam) {
 	while (!exitRequested) {
 		auto now = CurrentTime();
-		// Not super fast: even if we add something in the middle the loop will terminate with the number of items that there was at the start
-		// Then because the now is computed only once the newly added actions wouldn't be executed anyway (because planned in the future)
-		// In any case it's not that bad because WaitForSingleObjectEx will do nothing since the event will already be set
-		for (auto it = actionQueue.begin(); it != actionQueue.end(); ) {
-			if (now >= (*it).executionTime) {
-				Action action = *it;
-				it = actionQueue.erase(it);
-				action.taskFn();
+		// One at a time: the queue may change while we're not holding the lock
+		for (;;) {
+			function<void()> taskFn;
+			{
+				std::lock_guard lock(queueMutex);
+				auto it = actionQueue.begin();
+				while (it != actionQueue.end() && it->executionTime > now) ++it;
+				if (it == actionQueue.end()) break;
+				taskFn = it->taskFn;
+				actionQueue.erase(it);
 			}
-			else ++it;
+			taskFn(); // Without the lock, as it may add or cancel tasks
 		}
 
-		WaitForSingleObjectEx(hQueueReadyEvent, actionQueue.empty() ? INFINITE : 10, true);
+		DWORD timeout;
+		{
+			std::lock_guard lock(queueMutex);
+			timeout = actionQueue.empty() ? INFINITE : 10;
+		}
+		WaitForSingleObjectEx(hQueueReadyEvent, timeout, true);
 	}
 
 	return 0;
@@ -109,11 +118,9 @@ uint64_t TaskManager::CurrentTime() {
 }
 
 void TaskManager::CancelNamed(NamedTask taskId) {
-	// TODO proper mutex
-	for (auto it = actionQueue.begin(); it != actionQueue.end(); ) {
-		auto &action = *it;
-		if (action.taskName == taskId) it = actionQueue.erase(it);
-		else ++it;
+	{
+		std::lock_guard lock(queueMutex);
+		actionQueue.remove_if([taskId](const Action& action) { return action.taskName == taskId; });
 	}
 	CancelNamedOnSameThread(taskId);
 }
@@ -133,6 +140,9 @@ void TaskManager::RunLater(function<void()> code, int delayMs) {
 void TaskManager::RunNamedLater(NamedTask taskName, function<void()> code, int delay) {
 	if (taskName != TASKID_UNNAMED) CancelNamed(taskName);
 
-	actionQueue.push_back(Action(taskName, code, CurrentTime() + delay));
+	{
+		std::lock_guard lock(queueMutex);
+		actionQueue.push_back(Action(taskName, code, CurrentTime() + delay));
+	}
 	SetEvent(hQueueReadyEvent);
 }
