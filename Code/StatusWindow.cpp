@@ -29,7 +29,23 @@ static char text[100];
 static bool isWindows11, darkTheme, useAccentColor;
 static COLORREF accentColor;
 
-static const char* PERSONALIZE_KEY = "Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize";
+// Windows 10 functions, looked up at runtime so that the program still starts on older versions
+static const auto pGetDpiForWindow = reinterpret_cast<UINT(WINAPI*)(HWND)>(
+	GetProcAddress(GetModuleHandleA("user32.dll"), "GetDpiForWindow"));
+static const auto pSetThreadDpiAwarenessContext = reinterpret_cast<DPI_AWARENESS_CONTEXT(WINAPI*)(DPI_AWARENESS_CONTEXT)>(
+	GetProcAddress(GetModuleHandleA("user32.dll"), "SetThreadDpiAwarenessContext"));
+// Before Windows 10 there's no acrylic, so the window is plain and opaque
+static const bool isWindows10OrLater = pSetThreadDpiAwarenessContext != nullptr;
+
+static UINT getDpi(HWND hWnd) {
+	if (pGetDpiForWindow) return pGetDpiForWindow(hWnd);
+	HDC screen = GetDC(NULL);
+	const UINT dpi = GetDeviceCaps(screen, LOGPIXELSY);
+	ReleaseDC(NULL, screen);
+	return dpi;
+}
+
+static const char* PERSONALIZE_KEY ="Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize";
 
 // Flyouts follow the "Windows mode" (taskbar) theme rather than the application one
 static bool isSystemThemeDark() {
@@ -93,7 +109,7 @@ static void applyAppearance(HWND hWnd) {
 		const MARGINS wholeWindow = { -1, -1, -1, -1 };
 		DwmExtendFrameIntoClientArea(hWnd, &wholeWindow);
 	}
-	else {
+	else if (isWindows10OrLater) {
 		const COLORREF tint = useAccentColor ? accentColor : darkTheme ? RGB(31, 31, 31) : RGB(242, 242, 242);
 		enableWindows10Acrylic(hWnd, tint, WIN10_TINT_OPACITY);
 	}
@@ -158,32 +174,45 @@ static int measureWindowWidth(HWND hWnd, UINT dpi) {
 static void draw(HWND hWnd, HDC windowDc) {
 	RECT rect;
 	GetClientRect(hWnd, &rect);
+	WCHAR wideText[numberof(text)] = L"";
+	getWideText(wideText);
+	const COLORREF textColor = darkTheme ? RGB(255, 255, 255) : RGB(27, 27, 27);
+	const UINT format = DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX;
+	HFONT font = createFont(getDpi(hWnd));
+
+	if (!isWindows10OrLater) {
+		HBRUSH brush = CreateSolidBrush(darkTheme ? RGB(31, 31, 31) : RGB(242, 242, 242));
+		FillRect(windowDc, &rect, brush);
+		DeleteObject(brush);
+		HGDIOBJ previousFont = SelectObject(windowDc, font);
+		SetBkMode(windowDc, TRANSPARENT);
+		SetTextColor(windowDc, textColor);
+		DrawTextW(windowDc, wideText, -1, &rect, format);
+		SelectObject(windowDc, previousFont);
+		DeleteObject(font);
+		return;
+	}
 
 	// Plain GDI doesn't write the alpha channel, so text has to be composited in an off-screen 32-bit buffer
 	HDC dc;
 	HPAINTBUFFER buffer = BeginBufferedPaint(windowDc, &rect, BPBF_TOPDOWNDIB, NULL, &dc);
 	if (buffer) {
 		paintBackground(buffer, rect);
-
-		HFONT font = createFont(GetDpiForWindow(hWnd));
 		HGDIOBJ previousFont = SelectObject(dc, font);
-
-		WCHAR wideText[numberof(text)] = L"";
-		getWideText(wideText);
 
 		HTHEME theme = OpenThemeData(hWnd, L"WINDOW");
 		if (theme) {
 			DTTOPTS options = { sizeof(options) };
 			options.dwFlags = DTT_COMPOSITED | DTT_TEXTCOLOR;
-			options.crText = darkTheme ? RGB(255, 255, 255) : RGB(27, 27, 27);
-			DrawThemeTextEx(theme, dc, 0, 0, wideText, -1, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX, &rect, &options);
+			options.crText = textColor;
+			DrawThemeTextEx(theme, dc, 0, 0, wideText, -1, format, &rect, &options);
 			CloseThemeData(theme);
 		}
 
 		SelectObject(dc, previousFont);
-		DeleteObject(font);
 		EndBufferedPaint(buffer, TRUE);
 	}
+	DeleteObject(font);
 }
 
 static void paint(HWND hWnd) {
@@ -266,7 +295,7 @@ static void showMessageInternal(int delayMs, bool coverMonitor = false) {
 	if (isEmptyMessage) return;
 
 	// Work in real pixels so that the window stays sharp on scaled displays
-	const DPI_AWARENESS_CONTEXT previousContext = SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+	const DPI_AWARENESS_CONTEXT previousContext = pSetThreadDpiAwarenessContext ? pSetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) : NULL;
 
 	const HMONITOR targetMonitor = MonitorFromWindow(GetForegroundWindow(), MONITOR_DEFAULTTOPRIMARY);
 	MONITORINFO monitorInfo = { sizeof(monitorInfo) };
@@ -290,7 +319,7 @@ static void showMessageInternal(int delayMs, bool coverMonitor = false) {
 	}
 
 	if (g_hWnd) {
-		const UINT dpi = GetDpiForWindow(g_hWnd);
+		const UINT dpi = getDpi(g_hWnd);
 		const int realWidth = coverMonitor ? monitor.right - monitor.left : measureWindowWidth(g_hWnd, dpi);
 		const int realHeight = coverMonitor ? monitor.bottom - monitor.top : MulDiv(windowHeight, dpi, USER_DEFAULT_SCREEN_DPI);
 		SetWindowPos(g_hWnd, HWND_TOPMOST,
@@ -306,7 +335,7 @@ static void showMessageInternal(int delayMs, bool coverMonitor = false) {
 		UpdateWindow(g_hWnd);
 	}
 
-	SetThreadDpiAwarenessContext(previousContext);
+	if (previousContext) pSetThreadDpiAwarenessContext(previousContext);
 }
 
 // The window lives on its own thread, so that animating it never delays the keyboard and mouse hooks
