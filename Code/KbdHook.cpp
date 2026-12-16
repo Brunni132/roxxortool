@@ -213,7 +213,7 @@ LRESULT CALLBACK LowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam) {
 		if (pressed.matches(Mod::Ctrl | Mod::Win) && nKey == VK_INSERT) {
 			if (wParam == WM_KEYDOWN) {
 				preventNativeKeys = preventNativeKeys == 0 ? 1 : 0;
-				StatusWindow::showPgControlsBlocked(preventNativeKeys);
+				StatusWindow::showMessage(preventNativeKeys ? "PgUp/PgDown/Home/End blocked: use CapsLock + arrows only" : "PgUp/PgDown/Home/End restored", 2000);
 				saveRegistryBackedVars();
 			}
 			return 1;

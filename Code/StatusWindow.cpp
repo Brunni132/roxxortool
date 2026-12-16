@@ -377,10 +377,6 @@ static void post(const char* message, int delayMs, bool coverMonitor = false) {
 	if (PostThreadMessage(uiThreadId, WM_APP, 0, reinterpret_cast<LPARAM>(request.get()))) request.release();
 }
 
-void StatusWindow::showPgControlsBlocked(bool blocked) {
-	post(blocked ? "PgUp/PgDown/Home/End blocked: use CapsLock + arrows only" : "PgUp/PgDown/Home/End restored", 2000);
-}
-
 void StatusWindow::showBrightness(int brightnessLevel) {
 	char message[sizeof(text)];
 	sprintf_s(message, "Brightness: %d", brightnessLevel);
