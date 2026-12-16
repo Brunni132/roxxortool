@@ -27,7 +27,7 @@ struct Config: public RefClass {
 	// If nonzero, ignores all scroll events that are not equal to this. Typically 120.
 	int scrollAccelerationBaseValue;
 	bool altTabWithMouseButtons;
-	// Brightness control if a monitor supporting DDC/CI is connected using Ctrl+Win+Left/Right
+	// Brightness control if a monitor supporting DDC/CI is connected.
 	bool brightnessControl;
 	int brightnessIncrementQuantity;
 	// Set this to true to reapply the gamma curve even when changing the brightness only (i.e. brightness >= 0)
@@ -39,15 +39,15 @@ struct Config: public RefClass {
 	bool wmiLogarithmicBrightness;
 	// If false, just doesn't touch the gamma curve (unless you have useCustomGammaCurve)
 	bool allowNegativeBrightness;
-	// Enables smoother, volume control (necessary if the keyboard has volume control), optionally logarithmic if smoothVolumeControl is true
+	// Enables smoother, volume control (necessary if the keyboard has volume control), optionally logarithmic if logarithmicVolume is true
 	bool smoothVolumeControl;
 	bool logarithmicVolume;
-	// For a single press, uses this value; for a press with Ctrl, does it 4x
+	// For a single press, uses this value; for a press with Shift, does it 1 unit always.
 	float volumeIncrementQuantity;
 	bool winAltMToggleMic;
 	// Ctrl+Win+Shift+D toggles between light and dark: "no", "yes" (apps and Windows/taskbar) or "apps" (apps only)
 	ThemeToggle toggleDarkTheme;
-	// Ctrl+Win+Home: stop, End: play/pause, PgUp: previous, PgDn: next, Up: vol+, Down: vol-
+	// Ctrl+Win+Home: stop, End: play/pause, PgUp: previous, PgDn: next, F5: stop, F6: previous track, F7: next track, F8: play/pause, F11/F12 for volume down/up.
 	bool useSoftMediaKeys;
 	bool multiDesktopLikeApplicationSwitcher;
 	// Uses LWin+[0-9] instead of Ctrl+[num0-num9] to switch tasks
