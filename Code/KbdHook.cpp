@@ -641,8 +641,8 @@ LRESULT CALLBACK LowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam) {
 		static bool capsIsDown = false;
 		const bool isDown = wParam == WM_KEYDOWN || wParam == WM_SYSKEYDOWN;
 		if (isDown && !capsIsDown) { // Not on auto-repeat
-			// Read once Windows has processed the key
-			TaskManager::RunLaterOnSameThread([] { StatusWindow::showCapsLock(GetKeyState(VK_CAPITAL) & 1); }, 10);
+			// Windows hasn't applied the toggle yet, so the new state is the opposite of the current one
+			StatusWindow::showCapsLock(!(GetKeyState(VK_CAPITAL) & 1));
 		}
 		capsIsDown = isDown;
 	}

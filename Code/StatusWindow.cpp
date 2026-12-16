@@ -403,7 +403,7 @@ void StatusWindow::ShowBlocked() {
 }
 
 void StatusWindow::showCapsLock(bool enabled) {
-	post(enabled ? "Caps Lock on" : "Caps Lock off", 1000);
+	post(enabled ? "CAPS LOCK ON" : "Caps lock off", 1000);
 }
 
 void StatusWindow::showMessage(const char *message, int timeToLeaveOpen) {
