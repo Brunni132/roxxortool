@@ -16,6 +16,7 @@ constexpr int fontSize = 14;
 constexpr int horizontalPadding = 24;
 constexpr int minimumWidth = 200; // keeps short messages from resizing the window at every change
 constexpr int windowHeight = 50;
+constexpr BYTE LIGHT_TINT_OPACITY = 128; // white over the Windows 11 backdrop in light mode
 constexpr BYTE COLOR_TINT_OPACITY = 140; // accent color over the Windows 11 backdrop
 constexpr BYTE WIN10_TINT_OPACITY = 204; // Windows 10 gives an untinted blur, so it needs more
 
@@ -99,16 +100,19 @@ static void applyAppearance(HWND hWnd) {
 }
 
 static void paintBackground(HPAINTBUFFER buffer, const RECT& rect) {
-	if (isWindows11 && useAccentColor) {
+	// Windows 11's own light backdrop is rather gray, so whiten it
+	const bool lightTint = isWindows11 && !darkTheme;
+	if (isWindows11 && (useAccentColor || lightTint)) {
 		// Let some of the backdrop show through the color
-		constexpr BYTE alpha = COLOR_TINT_OPACITY;
+		const COLORREF tint = lightTint ? RGB(255, 255, 255) : accentColor;
+		const BYTE alpha = lightTint ? LIGHT_TINT_OPACITY : COLOR_TINT_OPACITY;
 		RGBQUAD* pixels;
 		int stride; // in pixels, can be wider than the window
 		if (SUCCEEDED(GetBufferedPaintBits(buffer, &pixels, &stride))) {
 			const RGBQUAD premultiplied = {
-				BYTE(GetBValue(accentColor) * alpha / 255),
-				BYTE(GetGValue(accentColor) * alpha / 255),
-				BYTE(GetRValue(accentColor) * alpha / 255),
+				BYTE(GetBValue(tint) * alpha / 255),
+				BYTE(GetGValue(tint) * alpha / 255),
+				BYTE(GetRValue(tint) * alpha / 255),
 				alpha
 			};
 			for (int y = 0; y < rect.bottom; y++)

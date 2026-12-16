@@ -73,6 +73,33 @@ void AudioMixer::decrementVolume(float increment) {
 	setVolume(volume);
 }
 
+static IAudioEndpointVolume* getDefaultMicrophone(ERole role) {
+	IMMDevice* device = NULL;
+	IAudioEndpointVolume* endpoint = NULL;
+	if (SUCCEEDED(deviceEnumerator->GetDefaultAudioEndpoint(eCapture, role, &device))) {
+		device->Activate(__uuidof(IAudioEndpointVolume), CLSCTX_INPROC_SERVER, NULL, (LPVOID*)&endpoint);
+		device->Release();
+	}
+	return endpoint;
+}
+
+void AudioMixer::toggleMicrophone() {
+	// Windows can use a different device for calls: set both to the same state, based on the one used for calls
+	IAudioEndpointVolume* microphones[] = { getDefaultMicrophone(eCommunications), getDefaultMicrophone(eConsole) };
+	BOOL wasMuted = FALSE;
+	const bool found = microphones[0] && SUCCEEDED(microphones[0]->GetMute(&wasMuted));
+	bool success = found;
+
+	for (auto* microphone : microphones) {
+		if (!microphone) continue;
+		if (found && FAILED(microphone->SetMute(!wasMuted, NULL))) success = false;
+		microphone->Release();
+	}
+
+	const char* message = !success ? "Unable to toggle the microphone" : wasMuted ? "Microphone on" : "Microphone muted";
+	StatusWindow::showMessage(message, 2000);
+}
+
 void updateWithDefaultEndpoint() {
 	HRESULT hr;
 	IMMDevice *defaultDevice = NULL;

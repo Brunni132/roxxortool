@@ -34,6 +34,7 @@ struct Config: public RefClass {
 	bool logarithmicVolume;
 	// For a single press, uses this value; for a press with Ctrl, does it 4x
 	float volumeIncrementQuantity;
+	bool winAltMToggleMic;
 	// Ctrl+Win+Home: stop, End: play/pause, PgUp: previous, PgDn: next, Up: vol+, Down: vol-
 	bool useSoftMediaKeys;
 	bool multiDesktopLikeApplicationSwitcher;

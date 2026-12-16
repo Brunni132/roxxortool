@@ -17,11 +17,11 @@ static const char* SETTINGS_REGISTRY_KEY = "Software\\RoxxorTool";
 static const char* PREVENT_NATIVE_KEYS_VALUE = "PreventNativeKeys";
 static DWORD preventNativeKeys = false;
 
-bool lCtrlPressed = false, rCtrlPressed = false, lWinPressed = false, rWinPressed = false, lShiftPressed = false, rShiftPressed = false, lAltPressed = false, capsPressed = false;
+bool lCtrlPressed = false, rCtrlPressed = false, lWinPressed = false, rWinPressed = false, lShiftPressed = false, rShiftPressed = false, lAltPressed = false, rAltPressed = false, capsPressed = false;
 bool KbdHook::ctrlDown() { return lCtrlPressed || rCtrlPressed; }
 inline bool winPressed() { return lWinPressed || rWinPressed; }
 inline bool shiftPressed() { return lShiftPressed || rShiftPressed; }
-inline bool altPressed() { return lAltPressed; }
+inline bool altPressed() { return lAltPressed || rAltPressed; }
 // Only those two, not the others
 inline bool ctrlWinPressed() { return KbdHook::ctrlDown() && winPressed() && !shiftPressed() && !altPressed() && !capsPressed; }
 inline bool ctrlWinAndMaybeShiftPressed() { return KbdHook::ctrlDown() && winPressed() && !altPressed() && !capsPressed; }
@@ -190,9 +190,10 @@ LRESULT CALLBACK LowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam) {
 				break;
 			case VK_CAPITAL:
 				capsPressed = isDown;
-				//case VK_RMENU: // used by layoutTranslators*
-				//	rAltPressed = isDown;
-				//	break;
+				break;
+			case VK_RMENU: // used by layoutTranslators*
+				rAltPressed = isDown;
+				break;
 		}
 	}
 
@@ -386,6 +387,11 @@ LRESULT CALLBACK LowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam) {
 	}
 	else if (config.disableCapsLock) {
 		if (nKey == VK_CAPITAL) return 1;
+	}
+
+	if (config.winAltMToggleMic && isDown && nKey == 'M' && winPressed() && altPressed() && !shiftPressed() && !capsPressed) {
+		TaskManager::RunLaterOnSameThread(AudioMixer::toggleMicrophone);
+		return 1;
 	}
 
 	// From there on, do not execute while in a remote desktop environment
@@ -680,7 +686,7 @@ static void cancelAllKeys() {
 	kbdup(VK_RWIN, 0); rWinPressed = false;
 	//kbdup(VK_APPS, 0);
 	kbdup(VK_LMENU, 0); lAltPressed = false;
-	kbdup(VK_RMENU, 0); // rAltPressed = false;
+	kbdup(VK_RMENU, 0); rAltPressed = false;
 	kbdup(VK_LSHIFT, 0); lShiftPressed = false;
 	kbdup(VK_RSHIFT, 0); rShiftPressed = false;
 	kbdup(VK_CAPITAL, 0); capsPressed = false;
