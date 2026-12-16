@@ -1,6 +1,8 @@
 #pragma once
 
 namespace StatusWindow {
+	inline constexpr bool verboseStatusMessages = false;
+
 	extern void showBrightness(int brightnessLevel);
 	extern void showVolume(bool logarithmic, double volumeLevel);
 	extern void showCapsLock(bool enabled);

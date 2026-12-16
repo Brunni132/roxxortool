@@ -64,7 +64,9 @@ void Main::editConfigThenRelaunch() {
 void Main::editConfigAndRelaunch() {
 	KbdHook::terminate();
 	MouseHook::terminate();
-	StatusWindow::showMessage("The app will restart after you close the text editor", 2000);
+	if (StatusWindow::verboseStatusMessages) {
+		StatusWindow::showMessage("The app will restart after you close the text editor", 2000);
+	}
 	TaskManager::RunLater(editConfigThenRelaunch);
 }
 

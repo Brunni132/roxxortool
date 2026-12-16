@@ -1,6 +1,7 @@
 #include "Precompiled.h"
 #include "ColorEffectsWindow.h"
 #include "Flyout.h"
+#include "StatusWindow.h"
 #include "Utilities.h"
 
 #include <magnification.h>
@@ -54,7 +55,10 @@ static void apply() {
 	}
 
 	auto valueOf = [](int i) { return comparing ? settings[i].neutral : settings[i].value; };
-	if (valueOf(MULTIPLICATION) + valueOf(ADDITION) < MIN_WHITE) return; // the previous effect stays
+	if (valueOf(MULTIPLICATION) + valueOf(ADDITION) < MIN_WHITE) {
+		StatusWindow::showMessage("Not applying screen colors, would be invisible.", 1000);
+		return;
+	}
 
 	// 6500 K changes nothing; the strongest channel stays at 1 so that the color never saturates
 	double factors[3], reference[3];
