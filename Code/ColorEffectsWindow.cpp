@@ -1,14 +1,13 @@
 #include "Precompiled.h"
-#include "ColorEffect.h"
+#include "ColorEffectsWindow.h"
 #include "Flyout.h"
+#include "Utilities.h"
 
 #include <magnification.h>
 #include <windowsx.h>
 #include <cmath>
 #include <algorithm>
 #include <array>
-
-static const char* SETTINGS_REGISTRY_KEY = "Software\\RoxxorTool";
 
 // Addition and multiplication are in hundredths, temperature in hundreds of kelvins
 static struct Setting {
@@ -351,7 +350,7 @@ static LRESULT CALLBACK WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM l
 	return DefWindowProc(hWnd, message, wParam, lParam);
 }
 
-void ColorEffect::init() {
+void ColorEffectsWindow::init() {
 	for (Setting& setting : settings) {
 		DWORD value, size = sizeof(value);
 		if (RegGetValueA(HKEY_CURRENT_USER, SETTINGS_REGISTRY_KEY, setting.registryValue, RRF_RT_REG_DWORD, NULL, &value, &size) == ERROR_SUCCESS)
@@ -360,7 +359,7 @@ void ColorEffect::init() {
 	apply();
 }
 
-void ColorEffect::showWindow() {
+void ColorEffectsWindow::showWindow() {
 	if (window) {
 		SetForegroundWindow(window);
 		return;
@@ -372,7 +371,7 @@ void ColorEffect::showWindow() {
 		windowClass.lpfnWndProc = WndProc;
 		windowClass.hInstance = GetModuleHandle(NULL);
 		windowClass.hCursor = LoadCursor(NULL, IDC_ARROW);
-		windowClass.lpszClassName = "RoxxorTool.ColorEffect";
+		windowClass.lpszClassName = "RoxxorTool.ColorEffectsWindow";
 		registered = RegisterClassA(&windowClass) != 0;
 	}
 
@@ -383,7 +382,7 @@ void ColorEffect::showWindow() {
 	MONITORINFO monitor = { sizeof(monitor) };
 	GetMonitorInfo(MonitorFromWindow(GetForegroundWindow(), MONITOR_DEFAULTTOPRIMARY), &monitor);
 	const RECT& area = monitor.rcWork;
-	window = CreateWindowExA(WS_EX_TOPMOST | WS_EX_TOOLWINDOW, "RoxxorTool.ColorEffect", "Screen colors", WS_POPUP,
+	window = CreateWindowExA(WS_EX_TOPMOST | WS_EX_TOOLWINDOW, "RoxxorTool.ColorEffectsWindow", "Screen colors", WS_POPUP,
 		area.left, area.top, 1, 1, NULL, NULL, GetModuleHandle(NULL), NULL); // on that screen, to get its DPI
 	if (window) {
 		const SIZE size = layoutOf(window).size();

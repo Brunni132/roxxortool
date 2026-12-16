@@ -303,8 +303,8 @@
     <ClCompile Include="TaskManager.SameThread.cpp" />
     <ClCompile Include="Utilities.cpp" />
     <ClCompile Include="StatusWindow.cpp" />
-    <ClCompile Include="ColorEffect.cpp" />
-    <ClCompile Include="QuickMenu.cpp" />
+    <ClCompile Include="ColorEffectsWindow.cpp" />
+    <ClCompile Include="QuickMenuWindow.cpp" />
     <ClCompile Include="Desktop.cpp" />
     <ClCompile Include="ForegroundWindow.cpp" />
     <ClCompile Include="WindowsExplorer.cpp" />
@@ -326,8 +326,8 @@
     <ClInclude Include="TaskManager.h" />
     <ClInclude Include="Utilities.h" />
     <ClInclude Include="StatusWindow.h" />
-    <ClInclude Include="ColorEffect.h" />
-    <ClInclude Include="QuickMenu.h" />
+    <ClInclude Include="ColorEffectsWindow.h" />
+    <ClInclude Include="QuickMenuWindow.h" />
     <ClInclude Include="Desktop.h" />
     <ClInclude Include="Flyout.h" />
     <ClInclude Include="ForegroundWindow.h" />

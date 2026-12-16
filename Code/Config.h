@@ -8,16 +8,21 @@ extern char originalExeCommand[1024];
 // Enum properties are written as strings in config.json; enumNames lists the accepted ones
 template<typename E> struct EnumName { const char* name; E value; };
 
-enum class ThemeToggle { No = 0, Apps = 1, Yes = 3 };
+enum class ThemeToggle { AppsOnly, Both };
 inline std::span<const EnumName<ThemeToggle>> enumNames(ThemeToggle) {
-	static constexpr EnumName<ThemeToggle> names[] = { { "no", ThemeToggle::No }, { "apps", ThemeToggle::Apps }, { "yes", ThemeToggle::Yes } };
+	static constexpr EnumName<ThemeToggle> names[] = { { "appsonly", ThemeToggle::AppsOnly }, { "both", ThemeToggle::Both } };
 	return names;
 }
 
-// What Win+E / Win+F open: "no" (left to Windows), "quickaccess" or "userfolder"
 enum class FolderShortcut { No, QuickAccess, UserFolder };
 inline std::span<const EnumName<FolderShortcut>> enumNames(FolderShortcut) {
 	static constexpr EnumName<FolderShortcut> names[] = { { "no", FolderShortcut::No }, { "quickaccess", FolderShortcut::QuickAccess }, { "userfolder", FolderShortcut::UserFolder } };
+	return names;
+}
+
+enum class CapsLockMode { No, Notify, Disable };
+inline std::span<const EnumName<CapsLockMode>> enumNames(CapsLockMode) {
+	static constexpr EnumName<CapsLockMode> names[] = { { "no", CapsLockMode::No }, { "notify", CapsLockMode::Notify }, { "disable", CapsLockMode::Disable } };
 	return names;
 }
 
@@ -65,14 +70,14 @@ struct Config: public RefClass {
 	// For a single press, uses this value; for a press with Shift, does it 1 unit always.
 	float volumeIncrementQuantity;
 	bool winAltMToggleMic;
-	// What the "Toggle dark/light theme" button of the Ctrl+Win+R menu affects: "apps" (apps only), otherwise apps and Windows/taskbar
+	// What the "Toggle dark/light theme" button of the Ctrl+Win+R menu affects: "both" (apps and Windows/taskbar) or "appsonly"
 	ThemeToggle toggleDarkTheme;
 	// Ctrl+Win+Home: stop, End: play/pause, PgUp: previous, PgDn: next, F5: stop, F6: previous track, F7: next track, F8: play/pause, F11/F12 for volume down/up.
 	bool useSoftMediaKeys;
 	bool multiDesktopLikeApplicationSwitcher;
 	// Uses LWin+[0-9] instead of Ctrl+[num0-num9] to switch tasks
 	bool noNumPad;
-	bool reloadConfigWithCtrlWinR;
+	bool menuWithCtrlWinR;
 	// Mac specifics
 	// Eat accidental left/right presses after home/end on Mac
 	bool iAmAMac;
@@ -93,7 +98,7 @@ struct Config: public RefClass {
 	// Start screensaver using Insert key
 	bool startScreenSaverWithInsert;
 	bool altGraveToStickyAltTab;
-	bool disableCapsLock;
+	CapsLockMode capsLock;
 	bool capsPageControls;
 	// CapsLock+J/K: previous/next virtual desktop, CapsLock+I: task view
 	bool capsDesktopSwitcher;

@@ -42,10 +42,10 @@
     <ClCompile Include="AudioMixer.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="ColorEffect.cpp">
+    <ClCompile Include="ColorEffectsWindow.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="QuickMenu.cpp">
+    <ClCompile Include="QuickMenuWindow.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="Desktop.cpp">
@@ -104,10 +104,10 @@
     <ClInclude Include="AudioMixer.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="ColorEffect.h">
+    <ClInclude Include="ColorEffectsWindow.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="QuickMenu.h">
+    <ClInclude Include="QuickMenuWindow.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="Flyout.h">

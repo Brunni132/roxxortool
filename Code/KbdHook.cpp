@@ -2,7 +2,7 @@
 #include "Precompiled.h"
 #include "KbdHook.h"
 #include "AudioMixer.h"
-#include "QuickMenu.h"
+#include "QuickMenuWindow.h"
 #include "Config.h"
 #include "KbdLayoutTranslators.h"
 #include "Main.h"
@@ -18,7 +18,6 @@
 // A key (or mouse button) held for less than this is a tap, longer is a hold. Used to "cancel" caps lock & right shift unless the press is short.
 constexpr DWORD TAP_MAX_DURATION_MS = 300;
 
-static const char* SETTINGS_REGISTRY_KEY = "Software\\RoxxorTool";
 static const char* PREVENT_NATIVE_KEYS_VALUE = "PreventNativeKeys";
 static DWORD preventNativeKeys = false;
 
@@ -221,8 +220,8 @@ static LRESULT processKey(int nCode, WPARAM wParam, LPARAM lParam) {
 			pressedAnotherKeySince = true;
 	}
 
-	// CapsLock used as a modifier. It is always eaten, and replayed on release (unless disableCapsLock) only if it was
-	// a tap: no other key pressed in the meantime and released quickly enough, like rightShiftContextMenu
+	// CapsLock used as a modifier. It is always eaten, and replayed on release (unless capsLock is "disable") only if it was
+	// a tap: no other key pressed in the meantime and, unless capsLock is "no", released quickly enough, like rightShiftContextMenu
 	if (config.capsPageControls || config.capsDesktopSwitcher) {
 		static bool capsIsDown = false, pressedAnotherKeySince = false;
 		static DWORD capsPressTime = 0;
@@ -248,7 +247,8 @@ static LRESULT processKey(int nCode, WPARAM wParam, LPARAM lParam) {
 				pressedAnotherKeySince = false;
 				capsPressTime = kbd->time;
 			}
-			if (capsIsDown && isUp && !pressedAnotherKeySince && kbd->time - capsPressTime < TAP_MAX_DURATION_MS && !config.disableCapsLock) {
+			const bool quickEnough = config.capsLock == CapsLockMode::No || kbd->time - capsPressTime < TAP_MAX_DURATION_MS;
+			if (capsIsDown && isUp && !pressedAnotherKeySince && quickEnough && config.capsLock != CapsLockMode::Disable) {
 				TaskManager::RunLaterOnSameThread([] {
 					kbdpress(VK_CAPITAL);
 				});
@@ -285,7 +285,7 @@ static LRESULT processKey(int nCode, WPARAM wParam, LPARAM lParam) {
 			}
 		}
 	}
-	else if (config.disableCapsLock) {
+	else if (config.capsLock == CapsLockMode::Disable) {
 		if (nKey == VK_CAPITAL) return 1;
 	}
 
@@ -394,17 +394,17 @@ static LRESULT processKey(int nCode, WPARAM wParam, LPARAM lParam) {
 	}
 
 	// Reexecute ourselves on Ctrl+Win+R
-	if (config.reloadConfigWithCtrlWinR && isDown && pressed.matches(Mod::Ctrl | Mod::Win) && nKey == 'R') {
+	if (config.menuWithCtrlWinR && isDown && pressed.matches(Mod::Ctrl | Mod::Win) && nKey == 'R') {
 #ifdef _DEBUG
 		const WindowAttributes window(GetForegroundWindow());
 		printf("Current wnd class: %s, title: %s%s\n", window.getClassName(), window.getTitle(), ForegroundWindow::isRemoteDesktop() ? " (Remote Desktop)" : "");
 #endif
 
-		TaskManager::RunLaterOnSameThread(QuickMenu::show);
+		TaskManager::RunLaterOnSameThread(QuickMenuWindow::show);
 		return 1;
 	}
 
-	//if (config.reloadConfigWithCtrlWinR && isDown && pressed.matches(Mod::Ctrl | Mod::Win) && nKey == 'D') {
+	//if (config.menuWithCtrlWinR && isDown && pressed.matches(Mod::Ctrl | Mod::Win) && nKey == 'D') {
 	//	legacy_showStatusInfo();
 	//	return 1;
 	//}
@@ -628,7 +628,7 @@ LRESULT CALLBACK LowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam) {
 
 	// Any Caps Lock press that reaches Windows toggles it, whether it's a real one or one we sent
 	const KBDLLHOOKSTRUCT* kbd = (const KBDLLHOOKSTRUCT*)lParam;
-	if (nCode == HC_ACTION && kbd->vkCode == VK_CAPITAL && result == 0) {
+	if (config.capsLock == CapsLockMode::Notify && nCode == HC_ACTION && kbd->vkCode == VK_CAPITAL && result == 0) {
 		static bool capsIsDown = false;
 		const bool isDown = wParam == WM_KEYDOWN || wParam == WM_SYSKEYDOWN;
 		if (isDown && !capsIsDown) { // Not on auto-repeat

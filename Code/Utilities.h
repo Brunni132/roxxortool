@@ -2,6 +2,9 @@
 
 constexpr ULONG_PTR ROXXOR_KEY_MARKER = 0x52585852; // RXXR
 
+// Where the settings changed from the app itself are kept (HKEY_CURRENT_USER), as opposed to config.json
+constexpr const char* SETTINGS_REGISTRY_KEY = "Software\\RoxxorTool";
+
 void installHook(HHOOK& hook, int type, HOOKPROC proc);
 
 // Returns the scan code of a virtual key, with 0xE0 in the high byte for extended keys

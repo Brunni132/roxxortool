@@ -1,7 +1,7 @@
 #include "Precompiled.h"
 #include "Config.h"
 #include "AudioMixer.h"
-#include "ColorEffect.h"
+#include "ColorEffectsWindow.h"
 #include "Main.h"
 #include "ForegroundWindow.h"
 #include "KbdHook.h"
@@ -91,7 +91,7 @@ int APIENTRY WinMain(HINSTANCE hInstance,
 	MouseHook::start();
 	TaskManager::init();
 	ForegroundWindow::init();
-	ColorEffect::init();
+	ColorEffectsWindow::init();
 
 	// Main message loop:
 	while (GetMessage(&msg, NULL, 0, 0)) {

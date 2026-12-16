@@ -1,6 +1,6 @@
 #include "Precompiled.h"
-#include "QuickMenu.h"
-#include "ColorEffect.h"
+#include "QuickMenuWindow.h"
+#include "ColorEffectsWindow.h"
 #include "Config.h"
 #include "Desktop.h"
 #include "Flyout.h"
@@ -52,10 +52,10 @@ static void run(int i) {
 	DestroyWindow(window);
 	if (i == 0) Main::editConfigAndRelaunch();
 	else if (i == 1) {
-		const bool appsOnly = config.toggleDarkTheme == ThemeToggle::Apps;
+		const bool appsOnly = config.toggleDarkTheme == ThemeToggle::AppsOnly;
 		TaskManager::RunLater([appsOnly] { Desktop::ToggleDarkTheme(appsOnly); }, 0); // notifying every app can take a while
 	}
-	else if (i == 2) ColorEffect::showWindow();
+	else if (i == 2) ColorEffectsWindow::showWindow();
 }
 
 static void paint(HWND hWnd) {
@@ -181,7 +181,7 @@ static LRESULT CALLBACK WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM l
 	return DefWindowProc(hWnd, message, wParam, lParam);
 }
 
-void QuickMenu::show() {
+void QuickMenuWindow::show() {
 	if (window) {
 		SetForegroundWindow(window);
 		return;
@@ -193,7 +193,7 @@ void QuickMenu::show() {
 		windowClass.lpfnWndProc = WndProc;
 		windowClass.hInstance = GetModuleHandle(NULL);
 		windowClass.hCursor = LoadCursor(NULL, IDC_ARROW);
-		windowClass.lpszClassName = "RoxxorTool.QuickMenu";
+		windowClass.lpszClassName = "RoxxorTool.QuickMenuWindow";
 		registered = RegisterClassA(&windowClass) != 0;
 	}
 
@@ -204,7 +204,7 @@ void QuickMenu::show() {
 	MONITORINFO monitor = { sizeof(monitor) };
 	GetMonitorInfo(MonitorFromWindow(GetForegroundWindow(), MONITOR_DEFAULTTOPRIMARY), &monitor);
 	const RECT& area = monitor.rcWork;
-	window = CreateWindowExA(WS_EX_TOPMOST | WS_EX_TOOLWINDOW, "RoxxorTool.QuickMenu", "RoxxorTool", WS_POPUP,
+	window = CreateWindowExA(WS_EX_TOPMOST | WS_EX_TOOLWINDOW, "RoxxorTool.QuickMenuWindow", "RoxxorTool", WS_POPUP,
 		area.left, area.top, 1, 1, NULL, NULL, GetModuleHandle(NULL), NULL); // on that screen, to get its DPI
 	if (window) {
 		// Opened with the keyboard, so the focus shows right away
