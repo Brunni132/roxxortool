@@ -1,5 +1,6 @@
 #include "Precompiled.h"
 #include "Desktop.h"
+#include "StatusWindow.h"
 
 #include <objectarray.h>
 #include <servprov.h>
@@ -51,7 +52,9 @@ namespace {
 		if (direction) {
 			ComPtr<IUnknown> current;
 			if (FAILED(manager->GetCurrentDesktop(&current))) return;
-			if (FAILED(manager->GetAdjacentDesktop(current.Get(), direction < 0 ? 3 : 4, &target))) return;
+			if (FAILED(manager->GetAdjacentDesktop(current.Get(), direction < 0 ? 3 : 4, &target))) {
+				return StatusWindow::showMessage(direction < 0 ? "First desktop reached" : "Last desktop reached", 1000);
+			}
 		} else {
 			ComPtr<IObjectArray> desktops;
 			if (FAILED(manager->GetDesktops(&desktops))) return;

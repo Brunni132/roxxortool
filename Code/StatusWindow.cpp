@@ -4,6 +4,8 @@
 #include <dwmapi.h>
 #include <uxtheme.h>
 #include <algorithm>
+#include <memory>
+#include <string>
 
 #pragma comment(lib, "dwmapi.lib")
 #pragma comment(lib, "uxtheme.lib")
@@ -16,6 +18,7 @@ constexpr int fontSize = 14;
 constexpr int horizontalPadding = 24;
 constexpr int minimumWidth = 200; // keeps short messages from resizing the window at every change
 constexpr int windowHeight = 50;
+constexpr DWORD FADE_DURATION_MS = 150; // AnimateWindow blocks, hence the separate UI thread
 constexpr BYTE LIGHT_TINT_OPACITY = 128; // white over the Windows 11 backdrop in light mode
 constexpr BYTE COLOR_TINT_OPACITY = 180; // accent color over the Windows 11 backdrop
 constexpr BYTE WIN10_TINT_OPACITY = 204; // Windows 10 gives an untinted blur, so it needs more
@@ -152,9 +155,7 @@ static int measureWindowWidth(HWND hWnd, UINT dpi) {
 		MulDiv(minimumWidth, dpi, USER_DEFAULT_SCREEN_DPI));
 }
 
-static void paint(HWND hWnd) {
-	PAINTSTRUCT ps;
-	HDC windowDc = BeginPaint(hWnd, &ps);
+static void draw(HWND hWnd, HDC windowDc) {
 	RECT rect;
 	GetClientRect(hWnd, &rect);
 
@@ -183,6 +184,11 @@ static void paint(HWND hWnd) {
 		DeleteObject(font);
 		EndBufferedPaint(buffer, TRUE);
 	}
+}
+
+static void paint(HWND hWnd) {
+	PAINTSTRUCT ps;
+	draw(hWnd, BeginPaint(hWnd, &ps));
 	EndPaint(hWnd, &ps);
 }
 
@@ -192,8 +198,16 @@ static LRESULT CALLBACK WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM l
 		paint(hWnd);
 		break;
 
+	case WM_PRINTCLIENT: // used by AnimateWindow
+		draw(hWnd, reinterpret_cast<HDC>(wParam));
+		break;
+
 	case WM_ERASEBKGND:
 		return 1;
+
+	case WM_LBUTTONDOWN: // dismissed at once, without fading
+		DestroyWindow(hWnd);
+		break;
 
 	case WM_NCACTIVATE:
 		return DefWindowProc(hWnd, message, TRUE, lParam);
@@ -204,6 +218,8 @@ static LRESULT CALLBACK WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM l
 		break;
 
 	case WM_TIMER:
+		KillTimer(hWnd, 0);
+		AnimateWindow(hWnd, FADE_DURATION_MS, AW_BLEND | AW_HIDE);
 		DestroyWindow(hWnd);
 		break;
 
@@ -283,7 +299,7 @@ static void showMessageInternal(int delayMs, bool coverMonitor = false) {
 			realWidth, realHeight, SWP_NOACTIVATE);
 
 		if (isNewWindow) {
-			ShowWindow(g_hWnd, SW_SHOWNOACTIVATE);
+			if (!AnimateWindow(g_hWnd, FADE_DURATION_MS, AW_BLEND)) ShowWindow(g_hWnd, SW_SHOWNOACTIVATE);
 			SetTimer(g_hWnd, 0, delayMs, NULL);
 		}
 		InvalidateRect(g_hWnd, NULL, FALSE);
@@ -293,38 +309,76 @@ static void showMessageInternal(int delayMs, bool coverMonitor = false) {
 	SetThreadDpiAwarenessContext(previousContext);
 }
 
+// The window lives on its own thread, so that animating it never delays the keyboard and mouse hooks
+struct Request {
+	std::string message;
+	int delayMs;
+	bool coverMonitor;
+};
+
+static DWORD WINAPI uiThread(LPVOID queueReadyEvent) {
+	MSG msg;
+	PeekMessage(&msg, NULL, WM_USER, WM_USER, PM_NOREMOVE); // creates the message queue
+	SetEvent(queueReadyEvent);
+
+	while (GetMessage(&msg, NULL, 0, 0) > 0) {
+		if (!msg.hwnd && msg.message == WM_APP) {
+			const std::unique_ptr<Request> request(reinterpret_cast<Request*>(msg.lParam));
+			strcpy_s(text, request->message.c_str());
+			showMessageInternal(request->delayMs, request->coverMonitor);
+		}
+		else DispatchMessage(&msg);
+	}
+	return 0;
+}
+
+static DWORD startUiThread() {
+	const HANDLE queueReady = CreateEvent(NULL, FALSE, FALSE, NULL);
+	DWORD threadId = 0;
+	CloseHandle(CreateThread(NULL, 0, uiThread, queueReady, 0, &threadId));
+	WaitForSingleObject(queueReady, INFINITE);
+	CloseHandle(queueReady);
+	return threadId;
+}
+
+// Can be called from any thread
+static void post(const char* message, int delayMs, bool coverMonitor = false) {
+	static const DWORD uiThreadId = startUiThread();
+	auto request = std::make_unique<Request>(Request{ message, delayMs, coverMonitor });
+	if (PostThreadMessage(uiThreadId, WM_APP, 0, reinterpret_cast<LPARAM>(request.get()))) request.release();
+}
+
 void StatusWindow::showPgControlsBlocked(bool blocked) {
-	strcpy_s(text, blocked ? "PgUp/PgDown/Home/End blocked: use CapsLock + arrows only" : "PgUp/PgDown/Home/End restored");
-	showMessageInternal(2000);
+	post(blocked ? "PgUp/PgDown/Home/End blocked: use CapsLock + arrows only" : "PgUp/PgDown/Home/End restored", 2000);
 }
 
 void StatusWindow::showBrightness(int brightnessLevel) {
-	sprintf_s(text, "Brightness: %d", brightnessLevel);
-	showMessageInternal(2000);
+	char message[sizeof(text)];
+	sprintf_s(message, "Brightness: %d", brightnessLevel);
+	post(message, 2000);
 }
 
 void StatusWindow::showVolume(bool logarithmic, double volumeLevel) {
+	char message[sizeof(text)];
 	if (logarithmic) {
 		// Int vs double
 		if (volumeLevel - floor(volumeLevel) < DBL_EPSILON)
-			sprintf_s(text, "Volume: %d dB", (int)volumeLevel);
+			sprintf_s(message, "Volume: %d dB", (int)volumeLevel);
 		else
-			sprintf_s(text, "Volume: %.1f dB", volumeLevel);
+			sprintf_s(message, "Volume: %.1f dB", volumeLevel);
 	}
 	else {
-		sprintf_s(text, "Volume: %d %%", (int)round(volumeLevel));
+		sprintf_s(message, "Volume: %d %%", (int)round(volumeLevel));
 	}
-	showMessageInternal(2000);
+	post(message, 2000);
 }
 
 void StatusWindow::ShowBlocked() {
-	strcpy_s(text, "CapsLock set; ignoring keystroke");
-	showMessageInternal(2000, true);
+	post("CapsLock set; ignoring keystroke", 2000, true);
 }
 
 void StatusWindow::showMessage(const char *message, int timeToLeaveOpen) {
-	strcpy_s(text, message);
-	showMessageInternal(timeToLeaveOpen);
+	post(message, timeToLeaveOpen);
 }
 
 void StatusWindow::hideMessage() {
