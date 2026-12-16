@@ -59,6 +59,7 @@ void Config::process(ProcessContext& context, JsonNode *obj, JsonWriterNode *ser
 		|| DEFINE_PROPERTY(scrollAccelerationSendMultipleMessages, false)
 		|| DEFINE_PROPERTY(scrollAccelerationBaseValue, 0)
 		|| DEFINE_PROPERTY(capsPageControls, false)
+		|| DEFINE_PROPERTY(capsDesktopSwitcher, false)
 		|| DEFINE_PROPERTY(disableCapsLock, false)
 		|| DEFINE_PROPERTY(disableWinKey, 0)
 		|| DEFINE_PROPERTY(disableCopilotKey, false)

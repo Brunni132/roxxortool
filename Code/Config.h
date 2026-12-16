@@ -79,6 +79,8 @@ struct Config: public RefClass {
 	bool resetDefaultGammaCurve;
 	bool disableCapsLock;
 	bool capsPageControls;
+	// CapsLock+J/K: previous/next virtual desktop, CapsLock+I: task view
+	bool capsDesktopSwitcher;
 	// If set to non-zero, disables the win key but only for a short press, still allows it to open if the following char (key code is the value of disableWinKey) is pressed along with it
 	int disableWinKey;
 	bool disableCopilotKey; // left win + left shift + F23

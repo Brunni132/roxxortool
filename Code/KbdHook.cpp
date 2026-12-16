@@ -204,19 +204,23 @@ LRESULT CALLBACK LowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam) {
 			pressedAnotherKeySince = true;
 	}
 
-	if (config.capsPageControls) {
+	// CapsLock used as a modifier. It is always eaten, and a lone tap is replayed on release (unless disableCapsLock),
+	// so that CapsLock only toggles when it wasn't combined with one of our keys
+	if (config.capsPageControls || config.capsDesktopSwitcher) {
 		static bool capsIsDown = false, capsHasHadEffect = false;
 
-		// Prevent native keys from working, except with CapsLock (which is when we send our translations)
-		if (preventNativeKeys && !capsIsDown && isDown && (nKey == VK_PRIOR || nKey == VK_NEXT || nKey == VK_HOME || nKey == VK_END)) return 1;
+		if (config.capsPageControls) {
+			// Prevent native keys from working, except with CapsLock (which is when we send our translations)
+			if (preventNativeKeys && !capsIsDown && isDown && (nKey == VK_PRIOR || nKey == VK_NEXT || nKey == VK_HOME || nKey == VK_END)) return 1;
 
-		if (pressed.matches(Mod::Ctrl | Mod::Win) && nKey == VK_INSERT) {
-			if (wParam == WM_KEYDOWN) {
-				preventNativeKeys = preventNativeKeys == 0 ? 1 : 0;
-				StatusWindow::showMessage(preventNativeKeys ? "PgUp/PgDown/Home/End blocked: use CapsLock + arrows only" : "PgUp/PgDown/Home/End restored", 2000);
-				saveRegistryBackedVars();
+			if (pressed.matches(Mod::Ctrl | Mod::Win) && nKey == VK_INSERT) {
+				if (wParam == WM_KEYDOWN) {
+					preventNativeKeys = preventNativeKeys == 0 ? 1 : 0;
+					StatusWindow::showMessage(preventNativeKeys ? "PgUp/PgDown/Home/End blocked: use CapsLock + arrows only" : "PgUp/PgDown/Home/End restored", 2000);
+					saveRegistryBackedVars();
+				}
+				return 1;
 			}
-			return 1;
 		}
 
 		if (nKey == VK_CAPITAL) {
@@ -232,7 +236,7 @@ LRESULT CALLBACK LowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam) {
 
 		// Caps+arrows. An arrow stays translated until released, even if Caps is released first
 		static bool translated[4]; // Left, Up, Right, Down (VK order)
-		if (nKey >= VK_LEFT && nKey <= VK_DOWN && ((capsIsDown && isDown) || translated[nKey - VK_LEFT])) {
+		if (config.capsPageControls && nKey >= VK_LEFT && nKey <= VK_DOWN && ((capsIsDown && isDown) || translated[nKey - VK_LEFT])) {
 			static const int targets[] = { VK_HOME, VK_PRIOR, VK_END, VK_NEXT };
 			translated[nKey - VK_LEFT] = isDown;
 			// Sent without our marker, so that we process them too (e.g. Ctrl+Win+PgUp with useSoftMediaKeys)
@@ -244,7 +248,7 @@ LRESULT CALLBACK LowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam) {
 			if (isDown) return 1;
 		}
 
-		if (capsIsDown) {
+		if (config.capsDesktopSwitcher && capsIsDown) {
 			if (nKey == 'J' && isDown) {
 				Desktop::SwitchToAdjacentDesktop(-1);
 				capsHasHadEffect = true;

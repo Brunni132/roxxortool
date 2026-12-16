@@ -7,6 +7,7 @@
 	"brightnessCacheDuration": 2000,
 	"brightnessControl": true,
 	"brightnessIncrementQuantity": 5,
+	"capsDesktopSwitcher": false,
 	"capsPageControls": false,
 	"closeWindowWithWinQ": true,
 	"disableCapsLock": false,
