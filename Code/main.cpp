@@ -30,11 +30,9 @@ static void killAlreadyExisting() {
 	CloseHandle(snapshot);
 }
 
-// Uses config.json from the current directory if there is one (e.g. when debugging from Visual Studio),
-// otherwise the folder of the exe (e.g. when started at login, where the current directory is System32)
+// Works from the folder of the exe, so that config.json is always the one next to it,
+// whatever the current directory was (e.g. System32 when started at login)
 static void selectWorkingDirectory() {
-	if (GetFileAttributes("config.json") != INVALID_FILE_ATTRIBUTES) return;
-
 	TCHAR exeDir[MAX_PATH];
 	if (!GetModuleFileName(NULL, exeDir, MAX_PATH)) return;
 	exeDir[extractFileNameFromPath(exeDir) - exeDir] = '\0'; // keep up to the last backslash

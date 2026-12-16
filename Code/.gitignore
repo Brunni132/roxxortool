@@ -8,3 +8,4 @@ Release_VS2013
 *.sdf
 *.suo
 *.user
+config.json

@@ -41,7 +41,6 @@ void Config::process(ProcessContext& context, JsonNode *obj, JsonWriterNode *ser
 		|| DEFINE_PROPERTY(closeWindowWithWinQ, false)
 		|| DEFINE_PROPERTY(altGraveToStickyAltTab, false)
 		|| DEFINE_PROPERTY(winTSelectsLastTask, false)
-		|| DEFINE_PROPERTY(winTTaskMoveBy, 4)
 		|| DEFINE_PROPERTY(altTabWithMouseButtons, false)
 		|| DEFINE_PROPERTY(selectHiraganaByDefault, false)
 		|| DEFINE_PROPERTY(selectHiraganaDelay, 200)

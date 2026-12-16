@@ -63,7 +63,6 @@ struct Config: public RefClass {
 	bool winEOpensYourFiles;
 	bool winFOpensYourFiles;
 	bool winTSelectsLastTask;
-	int winTTaskMoveBy;
 	// Sends Ctrl+Caps after Win+Space or Left Alt + Left Shift
 	bool selectHiraganaByDefault;
 	int selectHiraganaDelay;
