@@ -397,7 +397,7 @@ LRESULT CALLBACK LowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam) {
 	// Insert -> start screen saver & lock
 	if (config.startScreenSaverWithInsert && isDown && nKey == VK_INSERT) {
 		//LockMachineOnNextAction();
-		SendMessage(GetForegroundWindow(), WM_SYSCOMMAND, SC_SCREENSAVE, 0);
+		PostMessage(GetForegroundWindow(), WM_SYSCOMMAND, SC_SCREENSAVE, 0); // Doesn't block the hook
 		return 1;
 	}
 
@@ -470,7 +470,7 @@ LRESULT CALLBACK LowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam) {
 			//auto pressedKey = lWinPressed ? VK_LWIN : VK_RWIN;
 			// Let the normal Win+T operate, and later, move the cursor
 			TaskManager::RunLater([=] {
-				kbdpress('T', 0);
+				if (winPressed()) kbdpress('T', 0); // Otherwise it would type a t
 				//kbdup(pressedKey, 0);
 				kbdpress(VK_END, 0);
 				//kbddown(pressedKey, 0);
@@ -546,7 +546,8 @@ LRESULT CALLBACK LowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam) {
 	}
 
 	if (config.winSSuspendsSystem && isDown && winOnlyPressed() && nKey == 'S') {
-		SetSuspendState(false, false, false);
+		// Not from the hook: it only returns after resume, and Windows can drop a hook that takes too long
+		TaskManager::RunLater([] { SetSuspendState(false, false, false); }, 0);
 		return 1;
 	}
 
