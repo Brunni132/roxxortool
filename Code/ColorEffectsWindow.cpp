@@ -97,9 +97,13 @@ static void apply() {
 }
 
 // Window drawn like the status window. Sizes are in pixels at 100% scaling
-constexpr int PADDING = 20, WIDTH = 360, LABEL_HEIGHT = 22, SLIDER_HEIGHT = 32;
+// Each row: name | slider | value. The window width follows from the columns. The track is inset by THUMB_RADIUS
+// in its column, so the visible gap between the text and the track is COLUMN_GAP + THUMB_RADIUS
+constexpr int PADDING = 20, ROW_HEIGHT = 36, NAME_WIDTH = 90, SLIDER_WIDTH = 314, VALUE_WIDTH = 48, COLUMN_GAP = 4;
+constexpr int WIDTH = PADDING + NAME_WIDTH + COLUMN_GAP + SLIDER_WIDTH + COLUMN_GAP + VALUE_WIDTH + PADDING;
 constexpr int BUTTON_GAP = 8, BUTTON_WIDTH = 96, BUTTON_HEIGHT = 30, BUTTON_RADIUS = 4;
 constexpr int CHECKBOX_SIZE = 20, CHECKBOX_RADIUS = 4, CHECKBOX_GAP = 8, CHECK_SIZE = 12;
+constexpr int CHECKBOX_WIDTH = 120; // the box and its label, which is what can be clicked and gets the focus ring
 constexpr int THUMB_RADIUS = 10, THUMB_DOT_RADIUS = 5, THUMB_DOT_DRAGGED_RADIUS = 7, TRACK_THICKNESS = 4;
 constexpr int PAGE_STEP = 5; // a click beside the thumb or PgUp/PgDn: 0.05, or 500 K
 
@@ -114,19 +118,21 @@ static bool showFocus;
 struct Layout {
 	UINT dpi;
 	int scale(int value) const { return MulDiv(value, dpi, USER_DEFAULT_SCREEN_DPI); }
-	RECT label(int i) const {
-		const int top = scale(PADDING + i * (LABEL_HEIGHT + SLIDER_HEIGHT));
-		return { scale(PADDING), top, scale(WIDTH - PADDING), top + scale(LABEL_HEIGHT) };
+	RECT name(int i) const {
+		const int top = scale(PADDING + i * ROW_HEIGHT);
+		return { scale(PADDING), top, scale(PADDING + NAME_WIDTH), top + scale(ROW_HEIGHT) };
 	}
 	RECT slider(int i) const {
-		RECT rect = label(i);
-		rect.top = rect.bottom;
-		rect.bottom = rect.top + scale(SLIDER_HEIGHT);
-		return rect;
+		const RECT row = name(i);
+		return { scale(PADDING + NAME_WIDTH + COLUMN_GAP), row.top, scale(WIDTH - PADDING - VALUE_WIDTH - COLUMN_GAP), row.bottom };
 	}
-	// Range of the center of the thumb
-	int trackLeft() const { return scale(PADDING + THUMB_RADIUS); }
-	int trackRight() const { return scale(WIDTH - PADDING - THUMB_RADIUS); }
+	RECT value(int i) const {
+		const RECT row = name(i);
+		return { scale(WIDTH - PADDING - VALUE_WIDTH), row.top, scale(WIDTH - PADDING), row.bottom };
+	}
+	// Range of the center of the thumb (the same for all sliders)
+	int trackLeft() const { return slider(0).left + scale(THUMB_RADIUS); }
+	int trackRight() const { return slider(0).right - scale(THUMB_RADIUS); }
 	int thumbX(int i) const {
 		const Setting& s = settings[i];
 		return trackLeft() + MulDiv(s.value - s.minimum, trackRight() - trackLeft(), s.maximum - s.minimum);
@@ -136,7 +142,7 @@ struct Layout {
 		return s.minimum + int(lround(double(x - trackLeft()) * (s.maximum - s.minimum) / (trackRight() - trackLeft())));
 	}
 	RECT reset() const {
-		const int top = scale(PADDING + SETTING_COUNT * (LABEL_HEIGHT + SLIDER_HEIGHT) + BUTTON_GAP);
+		const int top = scale(PADDING + SETTING_COUNT * ROW_HEIGHT + BUTTON_GAP);
 		return { scale(WIDTH - PADDING - BUTTON_WIDTH), top, scale(WIDTH - PADDING), top + scale(BUTTON_HEIGHT) };
 	}
 	RECT unclip() const { // left of Reset
@@ -147,7 +153,7 @@ struct Layout {
 	RECT toggle() const { // the "Temp. disable" checkbox and its label, at the start of the row
 		RECT rect = reset();
 		rect.left = scale(PADDING);
-		rect.right = unclip().left - scale(BUTTON_GAP);
+		rect.right = rect.left + scale(CHECKBOX_WIDTH);
 		return rect;
 	}
 	RECT checkbox() const {
@@ -156,7 +162,7 @@ struct Layout {
 		return { row.left, top, row.left + scale(CHECKBOX_SIZE), top + scale(CHECKBOX_SIZE) };
 	}
 	SIZE size() const {
-		return { scale(WIDTH), scale(PADDING + SETTING_COUNT * (LABEL_HEIGHT + SLIDER_HEIGHT) + BUTTON_GAP + BUTTON_HEIGHT + PADDING) };
+		return { scale(WIDTH), scale(PADDING + SETTING_COUNT * ROW_HEIGHT + BUTTON_GAP + BUTTON_HEIGHT + PADDING) };
 	}
 };
 
@@ -164,13 +170,12 @@ static Layout layoutOf(HWND hWnd) {
 	return { Flyout::getDpi(hWnd) };
 }
 
+static const char* const names[SETTING_COUNT] = { "Black level", "Addition", "Multiplication", "Saturation", "Temperature" };
+
 static void describe(int i, char (&text)[64]) {
 	const int value = settings[i].value;
-	if (i == BLACK_LEVEL) sprintf_s(text, "Black level: %.2f", value / 100.0);
-	else if (i == ADDITION) sprintf_s(text, "Addition: %.2f", value / 100.0);
-	else if (i == MULTIPLICATION) sprintf_s(text, "Multiplication: %.2f", value / 100.0);
-	else if (i == SATURATION) sprintf_s(text, "Saturation: %.2f", value / 100.0);
-	else sprintf_s(text, "Temperature: %d K", value * 100);
+	if (i == TEMPERATURE) sprintf_s(text, "%d K", value * 100);
+	else sprintf_s(text, "%.2f", value / 100.0);
 }
 
 static void setValue(int i, int value) {
@@ -228,7 +233,8 @@ static void paint(HWND hWnd) {
 		for (int i = 0; i < SETTING_COUNT; i++) {
 			char text[64];
 			describe(i, text);
-			Flyout::drawText(hWnd, dc, text, layout.label(i), DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+			Flyout::drawText(hWnd, dc, names[i], layout.name(i), DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+			Flyout::drawText(hWnd, dc, text, layout.value(i), DT_RIGHT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
 
 			// Track, in the accent color up to the thumb
 			const RECT slider = layout.slider(i);
