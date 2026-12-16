@@ -92,3 +92,15 @@ void Desktop::SwitchToDesktop(int index) {
 void Desktop::SwitchToAdjacentDesktop(int direction) {
 	if (direction == -1 || direction == 1) TaskManager::RunLaterOnSameThread([direction] { switchDesktop(0, direction); });
 }
+
+void Desktop::ToggleDarkTheme(bool appsOnly) {
+	const char* key = "Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize";
+	DWORD light = 1, size = sizeof(light);
+	RegGetValueA(HKEY_CURRENT_USER, key, "AppsUseLightTheme", RRF_RT_REG_DWORD, NULL, &light, &size);
+	light = !light;
+	RegSetKeyValueA(HKEY_CURRENT_USER, key, "AppsUseLightTheme", REG_DWORD, &light, sizeof(light));
+	if (!appsOnly) RegSetKeyValueA(HKEY_CURRENT_USER, key, "SystemUsesLightTheme", REG_DWORD, &light, sizeof(light));
+	StatusWindow::showMessage(light ? "Light theme" : "Dark theme", 2000);
+	// Tells running apps and the taskbar to refresh
+	SendMessageTimeoutA(HWND_BROADCAST, WM_SETTINGCHANGE, 0, reinterpret_cast<LPARAM>("ImmersiveColorSet"), SMTO_ABORTIFHUNG, 1000, NULL);
+}

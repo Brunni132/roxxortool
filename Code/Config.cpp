@@ -17,6 +17,7 @@ void Config::process(ProcessContext& context, JsonNode *obj, JsonWriterNode *ser
 		|| DEFINE_PROPERTY(logarithmicVolume, true)
 		|| DEFINE_PROPERTY(volumeIncrementQuantity, 1.5f)
 		|| DEFINE_PROPERTY(winAltMToggleMic, true)
+		|| DEFINE_PROPERTY(toggleDarkTheme, std::string("no"))
 		|| DEFINE_PROPERTY(brightnessControl, true)
 		|| DEFINE_PROPERTY(wmiLogarithmicBrightness, false)
 		|| DEFINE_PROPERTY(useDdcCi, true)

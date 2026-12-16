@@ -8,4 +8,5 @@ namespace Desktop {
 	void ShowTaskView();
 	void SwitchToDesktop(int index); // Zero-based
 	void SwitchToAdjacentDesktop(int direction); // -1 left, +1 right
+	void ToggleDarkTheme(bool appsOnly); // Blocks until running apps were notified
 }

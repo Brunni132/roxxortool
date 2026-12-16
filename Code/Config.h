@@ -35,6 +35,8 @@ struct Config: public RefClass {
 	// For a single press, uses this value; for a press with Ctrl, does it 4x
 	float volumeIncrementQuantity;
 	bool winAltMToggleMic;
+	// Ctrl+Win+Shift+D toggles between light and dark: "no", "yes" (apps and Windows/taskbar) or "apps" (apps only)
+	std::string toggleDarkTheme;
 	// Ctrl+Win+Home: stop, End: play/pause, PgUp: previous, PgDn: next, Up: vol+, Down: vol-
 	bool useSoftMediaKeys;
 	bool multiDesktopLikeApplicationSwitcher;

@@ -276,6 +276,14 @@ LRESULT CALLBACK LowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam) {
 		return CallNextHookEx(NULL, nCode, wParam, lParam);
 	}
 
+	if (nKey == 'D' && isDown && pressed.matches(Mod::Ctrl | Mod::Win | Mod::Shift)
+		&& (config.toggleDarkTheme == "yes" || config.toggleDarkTheme == "apps")) {
+		// Not from the hook: notifying every app can take a while
+		const bool appsOnly = config.toggleDarkTheme == "apps";
+		TaskManager::RunLater([appsOnly] { Desktop::ToggleDarkTheme(appsOnly); }, 0);
+		return 1;
+	}
+
 	if (config.internationalUsKeyboardForFrench) {
 		layoutTranslatorsRegister();
 		if (isDown) {
