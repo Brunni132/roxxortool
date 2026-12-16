@@ -204,7 +204,7 @@ void QuickMenuWindow::show() {
 	MONITORINFO monitor = { sizeof(monitor) };
 	GetMonitorInfo(MonitorFromWindow(GetForegroundWindow(), MONITOR_DEFAULTTOPRIMARY), &monitor);
 	const RECT& area = monitor.rcWork;
-	window = CreateWindowExA(WS_EX_TOPMOST | WS_EX_TOOLWINDOW, "RoxxorTool.QuickMenuWindow", "RoxxorTool", WS_POPUP,
+	window = CreateWindowExA(WS_EX_TOPMOST, "RoxxorTool.QuickMenuWindow", "RoxxorTool", WS_POPUP,
 		area.left, area.top, 1, 1, NULL, NULL, GetModuleHandle(NULL), NULL); // on that screen, to get its DPI
 	if (window) {
 		// Opened with the keyboard, so the focus shows right away
