@@ -51,7 +51,7 @@ LRESULT CALLBACK LowLevelMouseProc_AltTab(int nCode, WPARAM wParam, LPARAM lPara
 				// TODO: unfortunately that won't work with some clients like Chrome Remote Desktop.
 				// We might want to see if raw input sees those events (https://learn.microsoft.com/en-us/windows/win32/inputdev/about-raw-input)
 				// Note that raw events cannot be modified so it wouldn't replace the mouse/keyboard hooks.
-				if (KbdHook::ctrlDown()) {
+				if (KbdHook::ctrlPressed()) {
 					TaskManager::RunLaterOnSameThread(Desktop::ShowTaskView);
 					return 1;
 				}

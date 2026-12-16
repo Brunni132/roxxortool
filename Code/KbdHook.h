@@ -2,7 +2,7 @@
 #pragma once
 
 namespace KbdHook {
-	bool ctrlDown();
+	bool ctrlPressed();
 
 	void start();
 	void refresh();

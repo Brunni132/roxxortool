@@ -40,6 +40,7 @@
 	"useDdcCi": true,
 	"useSoftMediaKeys": true,
 	"volumeIncrementQuantity": 3,
+	"winAltMToggleMic": false,
 	"winEOpensThisPC": false,
 	"winEOpensYourFiles": false,
 	"winEscToFocusTaskbar": true,

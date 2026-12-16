@@ -13,20 +13,22 @@
 //#include "DisableAnimationsForWinTab.h"
 #include "PowrProf.h"
 
+using KbdHook::ctrlPressed;
+
 static const char* SETTINGS_REGISTRY_KEY = "Software\\RoxxorTool";
 static const char* PREVENT_NATIVE_KEYS_VALUE = "PreventNativeKeys";
 static DWORD preventNativeKeys = false;
 
 bool lCtrlPressed = false, rCtrlPressed = false, lWinPressed = false, rWinPressed = false, lShiftPressed = false, rShiftPressed = false, lAltPressed = false, rAltPressed = false, capsPressed = false;
-bool KbdHook::ctrlDown() { return lCtrlPressed || rCtrlPressed; }
+bool KbdHook::ctrlPressed() { return lCtrlPressed || rCtrlPressed; }
 inline bool winPressed() { return lWinPressed || rWinPressed; }
 inline bool shiftPressed() { return lShiftPressed || rShiftPressed; }
 inline bool altPressed() { return lAltPressed || rAltPressed; }
 // Only those two, not the others
-inline bool ctrlWinPressed() { return KbdHook::ctrlDown() && winPressed() && !shiftPressed() && !altPressed() && !capsPressed; }
-inline bool ctrlWinAndMaybeShiftPressed() { return KbdHook::ctrlDown() && winPressed() && !altPressed() && !capsPressed; }
-inline bool ctrlWinAndMaybeCapsPressed() { return KbdHook::ctrlDown() && winPressed() && !shiftPressed() && !altPressed(); }
-inline bool winOnlyPressed() { return winPressed() && !KbdHook::ctrlDown() && !shiftPressed() && !altPressed() && !capsPressed; }
+inline bool ctrlWinPressed() { return ctrlPressed() && winPressed() && !shiftPressed() && !altPressed() && !capsPressed; }
+inline bool ctrlWinAndMaybeShiftPressed() { return ctrlPressed() && winPressed() && !altPressed() && !capsPressed; }
+inline bool ctrlWinAndMaybeCapsPressed() { return ctrlPressed() && winPressed() && !shiftPressed() && !altPressed(); }
+inline bool winOnlyPressed() { return winPressed() && !ctrlPressed() && !shiftPressed() && !altPressed() && !capsPressed; }
 static void cancelAllKeys();
 
 // Codes: https://www.win.tue.nl/~aeb/linux/kbd/scancodes-1.html or https://www.codeproject.com/Articles/7305/Keyboard-Events-Simulation-using-keybd-event-funct
@@ -74,7 +76,7 @@ void sendNextPageCommand() {
 }
 
 static void switchToHiragana() {
-	//bool needsControl = !KbdHook::ctrlDown();
+	//bool needsControl = !ctrlPressed();
 	//if (needsControl) kbddown(VK_RCONTROL, 0);
 	//kbdpress(VK_CAPITAL, 0);
 	//kbdpress(VK_CAPITAL, 0);
@@ -402,7 +404,7 @@ LRESULT CALLBACK LowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam) {
 	}
 
 	// Ctrl+H -> toggle hide/show hidden folders
-	if (config.toggleHideFolders && isDown && KbdHook::ctrlDown() && nKey == 'H') {
+	if (config.toggleHideFolders && isDown && ctrlPressed() && nKey == 'H') {
 		if (WindowsExplorer::isActive()) {
 			WindowsExplorer::toggleShowHideFolders();
 			// Refresh the explorer
@@ -539,7 +541,7 @@ LRESULT CALLBACK LowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam) {
 		//}
 		//else {
 		//	// TeamViewer support
-		//	if (!KbdHook::ctrlDown()) kbdpress(VK_RCONTROL, 0); // To avoid bringing the menu
+		//	if (!ctrlPressed()) kbdpress(VK_RCONTROL, 0); // To avoid bringing the menu
 		//	SendMessage(GetForegroundWindow(), WM_CLOSE, 0, 0);
 		//}
 		return 1;
@@ -587,7 +589,7 @@ LRESULT CALLBACK LowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam) {
 	// LWin+[0-9] -> Ctrl+Win+[0-9]
 	if (config.noNumPad && !rCtrlPressed) {
 		if (lWinPressed && nKey >= '0' && nKey <= '9' && wParam == WM_KEYDOWN) {
-			if (!shiftPressed() && !KbdHook::ctrlDown() && config.multiDesktopLikeApplicationSwitcher) {
+			if (!shiftPressed() && !ctrlPressed() && config.multiDesktopLikeApplicationSwitcher) {
 				kbddown(VK_RCONTROL, 0);
 				kbddown(nKey, 0);
 				kbdup(VK_RCONTROL, 0);
@@ -602,7 +604,7 @@ LRESULT CALLBACK LowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam) {
 	}
 
 	// Extra responsive version (shows win menu on key down)
-	if (config.disableWinKey && !shiftPressed() && !altPressed() && !KbdHook::ctrlDown()) {
+	if (config.disableWinKey && !shiftPressed() && !altPressed() && !ctrlPressed()) {
 		static bool eatNextWinKey = true;
 		bool isWinKey = nKey == VK_LWIN || nKey == VK_RWIN;
 
@@ -632,7 +634,7 @@ LRESULT CALLBACK LowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam) {
 
 	if (config.altGraveToStickyAltTab) {
 		//` = OEM_3 (0xC0)
-		if (nKey == VK_OEM_3 && !KbdHook::ctrlDown()) {
+		if (nKey == VK_OEM_3 && !ctrlPressed()) {
 			// SYSKEYDOWN means Alt is pressed
 			if (wParam == WM_SYSKEYDOWN) {
 				kbddown(VK_RCONTROL, 0);
@@ -652,7 +654,7 @@ LRESULT CALLBACK LowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam) {
 	//}
 
 	if (nKey >= VK_NUMPAD0 && nKey <= VK_NUMPAD9 && config.multiDesktopLikeApplicationSwitcher) {
-		if (wParam == WM_KEYDOWN && KbdHook::ctrlDown()) {
+		if (wParam == WM_KEYDOWN && ctrlPressed()) {
 			int taskId = nKey - VK_NUMPAD0 + '0';
 			bool needsWin = !winPressed();
 			// Ctrl+Win+[taskId]
