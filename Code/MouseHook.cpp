@@ -56,7 +56,7 @@ LRESULT CALLBACK LowLevelMouseProc_AltTab(int nCode, WPARAM wParam, LPARAM lPara
 					return 1;
 				}
 
-				if (TaskManager::IsBeingRemoteDesktopd()) {
+				if (TaskManager::IsRemoteWindowActive()) {
 					Desktop::FocusTaskBar(showStickyAltTab);
 				}
 				else {

@@ -47,6 +47,7 @@ static bool isRemoteWindow(const WindowAttributes& hWnd) {
 	auto* className = hWnd.getClassName();
 	return !strcmp(className, "TV_CClientWindowClass")
 		|| !strcmp(className, "RustdeskMultiWindow")
+		|| !strcmp(className, "TscShellContainerClass") // Microsoft Remote Desktop (mstsc)
 		|| (!strcmp(className, "Chrome_WidgetWin_1") && !strcmp(hWnd.getTitle(), "Chrome Remote Desktop"));
 }
 
@@ -61,7 +62,7 @@ static void CALLBACK onForegroundWindowChange(HWINEVENTHOOK, DWORD, HWND hWnd, L
 #endif
 
 	const bool remoteWindow = isRemoteWindow(atts);
-	remoteDesktopActive = remoteWindow || GetSystemMetrics(SM_REMOTESESSION);
+	remoteDesktopActive = remoteWindow;
 	if (remoteWindow) {
 		RunNamedOnSameThread(TASKID_REFRESH_HOOKS, 100, [] {
 			KbdHook::refresh();
@@ -71,15 +72,15 @@ static void CALLBACK onForegroundWindowChange(HWINEVENTHOOK, DWORD, HWND hWnd, L
 	else CancelNamedOnSameThread(TASKID_REFRESH_HOOKS);
 }
 
-bool TaskManager::IsBeingRemoteDesktopd() {
-	if (!foregroundHook) return isRemoteWindow(GetForegroundWindow()) || GetSystemMetrics(SM_REMOTESESSION);
+bool TaskManager::IsRemoteWindowActive() {
+	if (!foregroundHook) return isRemoteWindow(GetForegroundWindow());
 	return remoteDesktopActive;
 }
 
 void TaskManager::init() {
 	foregroundHook = SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND,
 		NULL, onForegroundWindowChange, 0, 0, WINEVENT_OUTOFCONTEXT);
-	remoteDesktopActive = isRemoteWindow(GetForegroundWindow()) || GetSystemMetrics(SM_REMOTESESSION);
+	remoteDesktopActive = isRemoteWindow(GetForegroundWindow());
 
 	assert(!hThread);           // Already inited
 	exitRequested = false;

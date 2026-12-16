@@ -31,13 +31,13 @@ static void cancelAllKeys();
 
 // Codes: https://www.win.tue.nl/~aeb/linux/kbd/scancodes-1.html or https://www.codeproject.com/Articles/7305/Keyboard-Events-Simulation-using-keybd-event-funct
 // A scan code of 0 means that it is looked up from the virtual key code
-static void sendKeyEvent(int vkCode, BYTE scanCode, int flags) {
+static void sendKeyEvent(int vkCode, BYTE scanCode, int flags, bool tagged = true) {
 	if (scanCode == 0) {
 		const WORD mapped = lookupScanCode(vkCode);
 		scanCode = LOBYTE(mapped);
 		if (HIBYTE(mapped) == 0xE0) flags |= KEYEVENTF_EXTENDEDKEY;
 	}
-	keybd_event(vkCode, scanCode, flags, ROXXOR_KEY_MARKER);
+	keybd_event(vkCode, scanCode, flags, tagged ? ROXXOR_KEY_MARKER : 0);
 }
 
 inline void kbddown(int vkCode, BYTE scanCode, int flags) {
@@ -160,7 +160,7 @@ LRESULT CALLBACK LowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam) {
 		printf("%s: %s (vk=%02x sc=%02x%s%s)\n", type,
 			getKeyName(nKey, kbd->scanCode, kbd->flags & LLKHF_EXTENDED).c_str(), nKey, kbd->scanCode,
 			kbd->dwExtraInfo == ROXXOR_KEY_MARKER ? ", ours" : "",
-			TaskManager::IsBeingRemoteDesktopd() ? ", remote" : "");
+			TaskManager::IsRemoteWindowActive() ? ", remote" : "");
 	}
 #endif
 
@@ -238,6 +238,124 @@ LRESULT CALLBACK LowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam) {
 		}
 	}
 
+	if (config.winEscToFocusTaskbar && isDown && winPressed() && nKey == VK_ESCAPE) {
+		kbdpress(VK_ESCAPE, 0);
+		TaskManager::RunLaterOnSameThread([] { Desktop::FocusTaskBar(); });
+		return 1;
+	}
+
+	if (config.rightShiftContextMenu) {
+		static bool pressedAnotherKeySince = false;
+		// Remappe Alt droit => context menu
+		if (nKey == VK_RSHIFT) {
+			if (wParam == WM_KEYDOWN) {
+				pressedAnotherKeySince = false;
+			}
+			else if (wParam == WM_KEYUP && !pressedAnotherKeySince) {
+				// Au keyup, on presse un context menu (93)
+				TaskManager::Run([] {
+					bool needsLeftShift = config.rightShiftContextMenuOpensExtendedMenu && !lShiftPressed;
+					if (needsLeftShift) kbddown(VK_LSHIFT, 0);
+					kbdpress(VK_APPS, 0);
+					if (needsLeftShift) kbdup(VK_LSHIFT, 0);
+				});
+			}
+		}
+		else if (wParam == WM_KEYDOWN && nKey != VK_LSHIFT) // Note: you can tap rshift while holding lshift, which shows the classic or extended context menu
+			pressedAnotherKeySince = true;
+	}
+
+	if (config.capsPageControls) {
+		static bool capsIsDown = false, capsHasHadEffect = false;
+
+		// Prevent native keys from working, except with CapsLock (which is when we send our translations)
+		if (preventNativeKeys && !capsIsDown && (nKey == VK_PRIOR || nKey == VK_NEXT || nKey == VK_HOME || nKey == VK_END)) return 1;
+
+		if (ctrlWinPressed() && nKey == VK_INSERT) {
+			if (wParam == WM_KEYDOWN) {
+				preventNativeKeys = preventNativeKeys == 0 ? 1 : 0;
+				StatusWindow::showPgControlsBlocked(preventNativeKeys);
+				saveRegistryBackedVars();
+			}
+			return 1;
+		}
+
+		if (nKey == VK_CAPITAL) {
+			if (capsIsDown && isUp && !capsHasHadEffect && !config.disableCapsLock) {
+				TaskManager::RunLaterOnSameThread([] {
+					kbdpress(VK_CAPITAL, 0);
+				});
+			}
+			capsIsDown = isDown;
+			capsHasHadEffect = false;
+			return 1;
+		}
+
+		if (capsIsDown) {
+			// Sent without our marker, so that we process them too (e.g. Ctrl+Win+PgUp with useSoftMediaKeys)
+			auto method = [isDown](int vkCode) { sendKeyEvent(vkCode, 0, isDown ? 0 : KEYEVENTF_KEYUP, false); };
+			if (nKey == VK_UP) {
+				method(VK_PRIOR);
+				capsHasHadEffect = true;
+				return 1;
+			}
+			else if (nKey == VK_DOWN) {
+				method(VK_NEXT);
+				capsHasHadEffect = true;
+				return 1;
+			}
+			else if (nKey == VK_LEFT) {
+				method(VK_HOME);
+				capsHasHadEffect = true;
+				return 1;
+			}
+			else if (nKey == VK_RIGHT) {
+				method(VK_END);
+				capsHasHadEffect = true;
+				return 1;
+			}
+			else if (nKey == 'J' && isDown) {
+				Desktop::SwitchToAdjacentDesktop(-1);
+				capsHasHadEffect = true;
+				return 1;
+			}
+			else if (nKey == 'K' && isDown) {
+				Desktop::SwitchToAdjacentDesktop(+1);
+				capsHasHadEffect = true;
+				return 1;
+			}
+			else if (nKey == 'I' && isDown) {
+				Desktop::ShowTaskView();
+				capsHasHadEffect = true;
+				return 1;
+			}
+		}
+	}
+	else if (config.disableCapsLock) {
+		if (nKey == VK_CAPITAL) return 1;
+	}
+
+	if (config.winAltMToggleMic && isDown && nKey == 'M' && winPressed() && altPressed() && !shiftPressed() && !capsPressed) {
+		TaskManager::RunLaterOnSameThread(AudioMixer::toggleMicrophone);
+		return 1;
+	}
+
+	// From there on, do not execute while in a remote desktop environment
+	if (TaskManager::IsRemoteWindowActive()) {
+		return CallNextHookEx(NULL, nCode, wParam, lParam);
+	}
+
+	if (config.internationalUsKeyboardForFrench) {
+		layoutTranslatorsRegister();
+		if (isDown) {
+			if (layoutTranslatorsEnUs.processKeyDown(nKey, shiftPressed())) return 1;
+		}
+		if (isUp) {
+			if (layoutTranslatorsEnUs.processKeyUp(nKey)) return 1;
+		}
+	}
+
+
 	// External monitor brightness change
 	if (config.brightnessControl && ctrlWinAndMaybeShiftPressed()) {
 		if (nKey == VK_F9) {
@@ -285,130 +403,6 @@ LRESULT CALLBACK LowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam) {
 		}
 	}
 
-	if (config.winEscToFocusTaskbar && isDown && winPressed() && nKey == VK_ESCAPE) {
-		kbdpress(VK_ESCAPE, 0);
-		TaskManager::RunLaterOnSameThread([] { Desktop::FocusTaskBar(); });
-		return 1;
-	}
-
-	if (config.rightShiftContextMenu) {
-		static bool pressedAnotherKeySince = false;
-		// Remappe Alt droit => context menu
-		if (nKey == VK_RSHIFT) {
-			if (wParam == WM_KEYDOWN) {
-				pressedAnotherKeySince = false;
-			}
-			else if (wParam == WM_KEYUP && !pressedAnotherKeySince) {
-				// Au keyup, on presse un context menu (93)
-				TaskManager::Run([] {
-					bool needsLeftShift = config.rightShiftContextMenuOpensExtendedMenu && !lShiftPressed;
-					if (needsLeftShift) kbddown(VK_LSHIFT, 0);
-					kbdpress(VK_APPS, 0);
-					if (needsLeftShift) kbdup(VK_LSHIFT, 0);
-				});
-			}
-		}
-		else if (wParam == WM_KEYDOWN && nKey != VK_LSHIFT) // Note: you can tap rshift while holding lshift, which shows the classic or extended context menu
-			pressedAnotherKeySince = true;
-	}
-
-	if (config.capsPageControls) {
-		static bool capsIsDown = false, capsHasHadEffect = false;
-
-		// Prevent native keys from working
-		if (preventNativeKeys && (nKey == VK_PRIOR || nKey == VK_NEXT || nKey == VK_HOME || nKey == VK_END)) return 1;
-
-		if (ctrlWinPressed() && nKey == VK_INSERT) {
-			if (wParam == WM_KEYDOWN) {
-				preventNativeKeys = preventNativeKeys == 0 ? 1 : 0;
-				StatusWindow::showPgControlsBlocked(preventNativeKeys);
-				saveRegistryBackedVars();
-			}
-			return 1;
-		}
-
-		if (nKey == VK_CAPITAL) {
-			if (capsIsDown && isUp && !capsHasHadEffect && !config.disableCapsLock) {
-				TaskManager::RunLaterOnSameThread([] {
-					kbdpress(VK_CAPITAL, 0);
-				});
-			}
-			capsIsDown = isDown;
-			capsHasHadEffect = false;
-			return 1;
-		}
-
-		if (capsIsDown && isDown && KbdHook::ctrlDown() && winPressed()) {
-			if (nKey == VK_UP) {
-				kbdup(lWinPressed ? VK_LWIN : VK_RWIN, 0);
-				kbdup(lCtrlPressed ? VK_LCONTROL : VK_CONTROL, 0);
-				Desktop::ShowTaskView();
-				capsHasHadEffect = true;
-				return 1;
-			}
-			else if (nKey == VK_LEFT) {
-				kbdup(lWinPressed ? VK_LWIN : VK_RWIN, 0);
-				kbdup(lCtrlPressed ? VK_LCONTROL : VK_CONTROL, 0);
-				Desktop::SwitchToAdjacentDesktop(-1);
-				capsHasHadEffect = true;
-				return 1;
-			}
-			else if (nKey == VK_RIGHT) {
-				kbdup(lWinPressed ? VK_LWIN : VK_RWIN, 0);
-				kbdup(lCtrlPressed ? VK_LCONTROL : VK_CONTROL, 0);
-				Desktop::SwitchToAdjacentDesktop(+1);
-				capsHasHadEffect = true;
-				return 1;
-			}
-		}
-		else if (capsIsDown) {
-			auto method = isDown ? kbddown : kbdup;
-			if (nKey == VK_UP) {
-				method(VK_PRIOR, 0, 0);
-				capsHasHadEffect = true;
-				return 1;
-			}
-			else if (nKey == VK_DOWN) {
-				method(VK_NEXT, 0, 0);
-				capsHasHadEffect = true;
-				return 1;
-			}
-			else if (nKey == VK_LEFT) {
-				method(VK_HOME, 0, 0);
-				capsHasHadEffect = true;
-				return 1;
-			}
-			else if (nKey == VK_RIGHT) {
-				method(VK_END, 0, 0);
-				capsHasHadEffect = true;
-				return 1;
-			}
-		}
-	}
-	else if (config.disableCapsLock) {
-		if (nKey == VK_CAPITAL) return 1;
-	}
-
-	if (config.winAltMToggleMic && isDown && nKey == 'M' && winPressed() && altPressed() && !shiftPressed() && !capsPressed) {
-		TaskManager::RunLaterOnSameThread(AudioMixer::toggleMicrophone);
-		return 1;
-	}
-
-	// From there on, do not execute while in a remote desktop environment
-	if (TaskManager::IsBeingRemoteDesktopd()) {
-		return CallNextHookEx(NULL, nCode, wParam, lParam);
-	}
-
-	if (config.internationalUsKeyboardForFrench) {
-		layoutTranslatorsRegister();
-		if (isDown) {
-			if (layoutTranslatorsEnUs.processKeyDown(nKey, shiftPressed())) return 1;
-		}
-		if (isUp) {
-			if (layoutTranslatorsEnUs.processKeyUp(nKey)) return 1;
-		}
-	}
-
 	// Insert -> start screen saver & lock
 	if (config.startScreenSaverWithInsert && isDown && nKey == VK_INSERT) {
 		//LockMachineOnNextAction();
@@ -450,7 +444,7 @@ LRESULT CALLBACK LowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam) {
 	if (config.reloadConfigWithCtrlWinR && isDown && ctrlWinPressed() && nKey == 'R') {
 #ifdef _DEBUG
 		const WindowAttributes window(GetForegroundWindow());
-		printf("Current wnd class: %s, title: %s%s\n", window.getClassName(), window.getTitle(), TaskManager::IsBeingRemoteDesktopd() ? " (Remote Desktop)" : "");
+		printf("Current wnd class: %s, title: %s%s\n", window.getClassName(), window.getTitle(), TaskManager::IsRemoteWindowActive() ? " (Remote Desktop)" : "");
 #endif
 
 		Main::editConfigAndRelaunch();

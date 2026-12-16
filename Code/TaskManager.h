@@ -13,7 +13,7 @@ namespace TaskManager {
 	void terminate();
 
 	uint64_t CurrentTime();
-	bool IsBeingRemoteDesktopd();
+	bool IsRemoteWindowActive();
 
 	void Run(function<void()> code);
 	void RunNamed(NamedTask name, function<void()> code);

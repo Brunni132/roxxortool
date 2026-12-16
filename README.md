@@ -65,7 +65,7 @@ This tool focuses on very basic functionality that is usually not covered by oth
 	- Note that you may create your own layouts or customize it. Look at layoutTranslatorsRegister.
 - `disableCapsLock`: disable the normal operation of Caps Lock.
 - `capsPageControls`: allows to use Caps as an alternate Fn key. Then, you can use Caps+Up/Down to perform a PageUp / PageDown, and Caps+Left/Right to perform Home and End. Useful for some keyboards with unintuitive layouts, like Dell laptops.
-	- When enabled, you can also use Ctrl+Win+Caps+Left/Right to move desktops (even while in a remote desktop app) and Win+Caps+Up to show the task view.
+	- When enabled, you can also use Ctrl+Win+Caps+J to move one desktop left, K for a desktop right and I for the task view (Win+Tab), even in a remote desktop app such as Chrome Remote Desktop.
 - `winEscToFocusTaskbar`: press Win+Esc to "take away" (escape) the focus of the current window (it will focus on the taskbar instead).
 - `disableWinKey`: If set to non-zero, disables the Windows key but only for a short press; still allows it to open if the following char is pressed along it (key code is the value of disableWinKey -> example 32 means you need to press win+space and the start menu will show).
 - `disableCopilotKey`: if set to true, replaces the Copilot (dedicated key) by a right Ctrl key.
