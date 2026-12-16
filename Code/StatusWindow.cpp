@@ -1,5 +1,6 @@
 #include "Precompiled.h"
 #include "StatusWindow.h"
+#include "Flyout.h"
 
 #include <dwmapi.h>
 #include <uxtheme.h>
@@ -62,16 +63,21 @@ static bool isAccentColorOnTaskbar() {
 	return enabled != 0;
 }
 
-// The taskbar uses a darker shade of the accent color
-static bool readTaskbarAccentColor(COLORREF& color) {
-	BYTE palette[8 * 4]; // RGBA: light 3 to 1, accent, dark 1 to 3, complement
+// Shades of the accent color, index 0 to 7: light 3 to 1, accent, dark 1 to 3, complement
+static bool readAccentPalette(int index, COLORREF& color) {
+	BYTE palette[8 * 4]; // RGBA
 	DWORD size = sizeof(palette);
 	if (RegGetValueA(HKEY_CURRENT_USER, "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Accent",
 		"AccentPalette", RRF_RT_REG_BINARY, NULL, palette, &size) != ERROR_SUCCESS || size != sizeof(palette)) return false;
 
-	const BYTE* dark2 = palette + 5 * 4;
-	color = RGB(dark2[0], dark2[1], dark2[2]);
+	const BYTE* shade = palette + index * 4;
+	color = RGB(shade[0], shade[1], shade[2]);
 	return true;
+}
+
+// The taskbar uses a darker shade of the accent color
+static bool readTaskbarAccentColor(COLORREF& color) {
+	return readAccentPalette(5, color);
 }
 
 // Windows 10 has no public API for acrylic, so this relies on the undocumented one used by its own shell
@@ -412,4 +418,52 @@ void StatusWindow::showMessage(const char *message, int timeToLeaveOpen) {
 
 void StatusWindow::hideMessage() {
 	showMessage("", 0);
+}
+
+// The same look for other windows
+void Flyout::applyStyle(HWND hWnd) {
+	applyAppearance(hWnd);
+}
+
+void Flyout::paintBackground(HPAINTBUFFER buffer, const RECT& rect) {
+	::paintBackground(buffer, rect);
+}
+
+HFONT Flyout::createFont(UINT dpi) {
+	return ::createFont(dpi);
+}
+
+UINT Flyout::getDpi(HWND hWnd) {
+	return ::getDpi(hWnd);
+}
+
+DPI_AWARENESS_CONTEXT Flyout::beginPerMonitorDpi() {
+	return pSetThreadDpiAwarenessContext ? pSetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) : NULL;
+}
+
+void Flyout::endPerMonitorDpi(DPI_AWARENESS_CONTEXT previous) {
+	if (previous) pSetThreadDpiAwarenessContext(previous);
+}
+
+bool Flyout::isDark() {
+	return darkTheme;
+}
+
+COLORREF Flyout::accentColor() {
+	// Windows uses a lighter shade on dark backgrounds
+	COLORREF color = RGB(0, 120, 212);
+	readAccentPalette(darkTheme ? 1 : 4, color);
+	return color;
+}
+
+void Flyout::drawText(HWND hWnd, HDC dc, const char* text, RECT rect, UINT format, bool dimmed) {
+	WCHAR wideText[256];
+	MultiByteToWideChar(CP_UTF8, 0, text, -1, wideText, numberof(wideText));
+	HTHEME theme = OpenThemeData(hWnd, L"WINDOW");
+	if (!theme) return;
+	DTTOPTS options = { sizeof(options) };
+	options.dwFlags = DTT_COMPOSITED | DTT_TEXTCOLOR;
+	options.crText = dimmed ? (darkTheme ? RGB(120, 120, 120) : RGB(160, 160, 160)) : darkTheme ? RGB(255, 255, 255) : RGB(27, 27, 27);
+	DrawThemeTextEx(theme, dc, 0, 0, wideText, -1, format, &rect, &options);
+	CloseThemeData(theme);
 }

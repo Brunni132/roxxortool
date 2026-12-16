@@ -1,0 +1,423 @@
+#include "Precompiled.h"
+#include "ColorEffect.h"
+#include "Flyout.h"
+
+#include <magnification.h>
+#include <windowsx.h>
+#include <cmath>
+#include <algorithm>
+#include <array>
+
+static const char* SETTINGS_REGISTRY_KEY = "Software\\RoxxorTool";
+
+// Addition and multiplication are in hundredths, temperature in hundreds of kelvins
+static struct Setting {
+	const char* registryValue;
+	int minimum, maximum, neutral;
+	int value;
+} settings[] = {
+	{ "ColorAddition", -50, 50, 0, 0 },
+	{ "ColorMultiplication", 20, 200, 100, 100 },
+	{ "ColorSaturation", 0, 200, 100, 100 },
+	{ "ColorTemperature", 25, 100, 65, 65 },
+};
+enum { ADDITION, MULTIPLICATION, SATURATION, TEMPERATURE, SETTING_COUNT };
+static bool comparing; // While the Compare button is held, the screen is shown unmodified
+
+// Tanner Helland's approximation of the color of a black body, from 0 to 255
+static void blackBodyColor(double kelvin, double rgb[3]) {
+	const double t = kelvin / 100;
+	rgb[0] = t <= 66 ? 255 : 329.698727446 * pow(t - 60, -0.1332047592);
+	rgb[1] = t <= 66 ? 99.4708025861 * log(t) - 161.1195681661 : 288.1221695283 * pow(t - 60, -0.0755148492);
+	rgb[2] = t >= 66 ? 255 : t <= 19 ? 0 : 138.5177312231 * log(t - 10) - 305.0447927307;
+}
+
+static void apply() {
+	// Loaded at runtime: the Magnification API doesn't have this before Windows 8
+	static const HMODULE dll = LoadLibraryA("Magnification.dll");
+	if (!dll) return;
+	static const auto magInitialize = reinterpret_cast<BOOL(WINAPI*)()>(GetProcAddress(dll, "MagInitialize"));
+	static const auto magSetFullscreenColorEffect = reinterpret_cast<BOOL(WINAPI*)(MAGCOLOREFFECT*)>(
+		GetProcAddress(dll, "MagSetFullscreenColorEffect"));
+	if (!magInitialize || !magSetFullscreenColorEffect) return;
+
+	// Not initialized for the neutral settings, as only one app can set a color effect at a time
+	static bool initialized = false;
+	const bool neutral = std::all_of(std::begin(settings), std::end(settings), [](const Setting& s) { return s.value == s.neutral; });
+	if (!initialized) {
+		if (neutral) return;
+		initialized = magInitialize();
+	}
+
+	auto valueOf = [](int i) { return comparing ? settings[i].neutral : settings[i].value; };
+
+	// 6500 K changes nothing; the strongest channel stays at 1 so that the color never saturates
+	double factors[3], reference[3];
+	blackBodyColor(valueOf(TEMPERATURE) * 100.0, factors);
+	blackBodyColor(settings[TEMPERATURE].neutral * 100.0, reference);
+	for (int c = 0; c < 3; c++) factors[c] = (std::max)(0.0, factors[c] / reference[c]);
+	const double strongest = *std::max_element(factors, factors + 3);
+
+	// Each color is a row vector [r g b a 1] multiplied by the matrices, so the last row holds the offsets.
+	// Applied in this order: multiplication, addition, saturation, temperature
+	using Matrix = std::array<std::array<double, 5>, 5>;
+	auto identity = [] { Matrix m = {}; for (int i = 0; i < 5; i++) m[i][i] = 1; return m; };
+	auto multiply = [](const Matrix& a, const Matrix& b) {
+		Matrix result = {};
+		for (int i = 0; i < 5; i++) for (int j = 0; j < 5; j++) for (int k = 0; k < 5; k++) result[i][j] += a[i][k] * b[k][j];
+		return result;
+	};
+	static const double luminance[3] = { 0.2126, 0.7152, 0.0722 }; // Rec. 709 weights of red, green and blue
+	const double saturation = valueOf(SATURATION) / 100.0;
+	Matrix levels = identity(), saturationMatrix = identity(), temperature = identity();
+	for (int c = 0; c < 3; c++) {
+		levels[c][c] = valueOf(MULTIPLICATION) / 100.0;
+		levels[4][c] = valueOf(ADDITION) / 100.0;
+		// Mixed with the gray of the same luminance: 0 gives gray, 1 changes nothing
+		for (int to = 0; to < 3; to++) saturationMatrix[c][to] = luminance[c] * (1 - saturation) + (c == to ? saturation : 0);
+		temperature[c][c] = factors[c] / strongest;
+	}
+	const Matrix total = multiply(multiply(levels, saturationMatrix), temperature);
+	MAGCOLOREFFECT effect;
+	for (int i = 0; i < 5; i++) for (int j = 0; j < 5; j++) effect.transform[i][j] = float(total[i][j]);
+	magSetFullscreenColorEffect(&effect);
+}
+
+// Window drawn like the status window. Sizes are in pixels at 100% scaling
+constexpr int PADDING = 20, WIDTH = 360, LABEL_HEIGHT = 22, SLIDER_HEIGHT = 32;
+constexpr int BUTTON_GAP = 8, BUTTON_WIDTH = 96, BUTTON_HEIGHT = 30, BUTTON_RADIUS = 4;
+constexpr int THUMB_RADIUS = 10, THUMB_DOT_RADIUS = 5, THUMB_DOT_DRAGGED_RADIUS = 7, TRACK_THICKNESS = 4;
+constexpr int PAGE_STEP = 5; // a click beside the thumb: 0.05, or 500 K
+
+static HWND window;
+static int draggedSlider = -1;
+static bool resetPressed, unclipPressed;
+// Keyboard focus: the sliders, then the buttons. The focus ring only shows once the keyboard was used, like in Windows
+enum { FOCUS_UNCLIP = SETTING_COUNT, FOCUS_COMPARE, FOCUS_RESET, FOCUS_COUNT };
+static int focused;
+static bool showFocus;
+
+struct Layout {
+	UINT dpi;
+	int scale(int value) const { return MulDiv(value, dpi, USER_DEFAULT_SCREEN_DPI); }
+	RECT label(int i) const {
+		const int top = scale(PADDING + i * (LABEL_HEIGHT + SLIDER_HEIGHT));
+		return { scale(PADDING), top, scale(WIDTH - PADDING), top + scale(LABEL_HEIGHT) };
+	}
+	RECT slider(int i) const {
+		RECT rect = label(i);
+		rect.top = rect.bottom;
+		rect.bottom = rect.top + scale(SLIDER_HEIGHT);
+		return rect;
+	}
+	// Range of the center of the thumb
+	int trackLeft() const { return scale(PADDING + THUMB_RADIUS); }
+	int trackRight() const { return scale(WIDTH - PADDING - THUMB_RADIUS); }
+	int thumbX(int i) const {
+		const Setting& s = settings[i];
+		return trackLeft() + MulDiv(s.value - s.minimum, trackRight() - trackLeft(), s.maximum - s.minimum);
+	}
+	int valueAt(int i, int x) const {
+		const Setting& s = settings[i];
+		return s.minimum + int(lround(double(x - trackLeft()) * (s.maximum - s.minimum) / (trackRight() - trackLeft())));
+	}
+	RECT reset() const {
+		const int top = scale(PADDING + SETTING_COUNT * (LABEL_HEIGHT + SLIDER_HEIGHT) + BUTTON_GAP);
+		return { scale(WIDTH - PADDING - BUTTON_WIDTH), top, scale(WIDTH - PADDING), top + scale(BUTTON_HEIGHT) };
+	}
+	RECT compare() const { // left of Reset
+		RECT rect = reset();
+		OffsetRect(&rect, -scale(BUTTON_WIDTH + BUTTON_GAP), 0);
+		return rect;
+	}
+	RECT unclip() const { // left of Compare
+		RECT rect = compare();
+		OffsetRect(&rect, -scale(BUTTON_WIDTH + BUTTON_GAP), 0);
+		return rect;
+	}
+	SIZE size() const {
+		return { scale(WIDTH), scale(PADDING + SETTING_COUNT * (LABEL_HEIGHT + SLIDER_HEIGHT) + BUTTON_GAP + BUTTON_HEIGHT + PADDING) };
+	}
+};
+
+static Layout layoutOf(HWND hWnd) {
+	return { Flyout::getDpi(hWnd) };
+}
+
+static void describe(int i, char (&text)[64]) {
+	const int value = settings[i].value;
+	if (i == ADDITION) sprintf_s(text, "Addition: %.2f", value / 100.0);
+	else if (i == MULTIPLICATION) sprintf_s(text, "Multiplication: %.2f", value / 100.0);
+	else if (i == SATURATION) sprintf_s(text, "Saturation: %.2f", value / 100.0);
+	else sprintf_s(text, "Temperature: %d K", value * 100);
+}
+
+static void setValue(int i, int value) {
+	Setting& setting = settings[i];
+	value = std::clamp(value, setting.minimum, setting.maximum);
+	if (value == setting.value) return;
+	setting.value = value;
+	const DWORD stored = value;
+	RegSetKeyValueA(HKEY_CURRENT_USER, SETTINGS_REGISTRY_KEY, setting.registryValue, REG_DWORD, &stored, sizeof(stored));
+	apply();
+	InvalidateRect(window, NULL, FALSE);
+}
+
+// Antialiased rounded rectangle, blended over the premultiplied pixels (GDI shapes would stay transparent on the backdrop)
+static void fillRoundRect(RGBQUAD* pixels, int stride, const RECT& clip,
+	double left, double top, double right, double bottom, double radius, COLORREF color, BYTE opacity, double outline = 0) {
+	const double centerX = (left + right) / 2, centerY = (top + bottom) / 2;
+	const double innerHalfWidth = (right - left) / 2 - radius, innerHalfHeight = (bottom - top) / 2 - radius;
+	const int fromY = (std::max)(int(floor(top)), int(clip.top)), toY = (std::min)(int(ceil(bottom)), int(clip.bottom));
+	const int fromX = (std::max)(int(floor(left)), int(clip.left)), toX = (std::min)(int(ceil(right)), int(clip.right));
+	for (int y = fromY; y < toY; y++) {
+		for (int x = fromX; x < toX; x++) {
+			// Signed distance from the pixel center to the edge
+			const double dx = fabs(x + 0.5 - centerX) - innerHalfWidth, dy = fabs(y + 0.5 - centerY) - innerHalfHeight;
+			const double distance = hypot((std::max)(dx, 0.0), (std::max)(dy, 0.0)) + (std::min)((std::max)(dx, dy), 0.0) - radius;
+			// An outline is the shape minus the same shape shrunk by its thickness
+			const double coverage = std::clamp(0.5 - distance, 0.0, 1.0) - (outline > 0 ? std::clamp(0.5 - distance - outline, 0.0, 1.0) : 0);
+			const double alpha = coverage * opacity / 255;
+			if (alpha <= 0) continue;
+			RGBQUAD& pixel = pixels[y * stride + x];
+			pixel.rgbRed = BYTE(GetRValue(color) * alpha + pixel.rgbRed * (1 - alpha) + 0.5);
+			pixel.rgbGreen = BYTE(GetGValue(color) * alpha + pixel.rgbGreen * (1 - alpha) + 0.5);
+			pixel.rgbBlue = BYTE(GetBValue(color) * alpha + pixel.rgbBlue * (1 - alpha) + 0.5);
+			pixel.rgbReserved = BYTE(255 * alpha + pixel.rgbReserved * (1 - alpha) + 0.5);
+		}
+	}
+}
+
+static void resetAll() {
+	for (int i = 0; i < SETTING_COUNT; i++) setValue(i, settings[i].neutral);
+}
+
+// White goes over 1 when multiplication + addition > 1
+static bool clips() {
+	return settings[MULTIPLICATION].value + settings[ADDITION].value > 100;
+}
+
+// Lowers the multiplication just enough for white to stay white
+static void unclip() {
+	if (clips()) setValue(MULTIPLICATION, 100 - settings[ADDITION].value);
+}
+
+static void setComparing(bool enabled) {
+	if (comparing == enabled) return;
+	comparing = enabled;
+	apply();
+	InvalidateRect(window, NULL, FALSE);
+}
+
+static void paint(HWND hWnd) {
+	PAINTSTRUCT ps;
+	HDC windowDc = BeginPaint(hWnd, &ps);
+	RECT rect;
+	GetClientRect(hWnd, &rect);
+	HDC dc;
+	HPAINTBUFFER buffer = BeginBufferedPaint(windowDc, &rect, BPBF_TOPDOWNDIB, NULL, &dc);
+	RGBQUAD* pixels;
+	int stride;
+	if (buffer && SUCCEEDED(GetBufferedPaintBits(buffer, &pixels, &stride))) {
+		Flyout::paintBackground(buffer, rect);
+		const Layout layout = layoutOf(hWnd);
+		const bool dark = Flyout::isDark();
+		const COLORREF accent = Flyout::accentColor(), contrast = dark ? RGB(255, 255, 255) : RGB(0, 0, 0);
+		auto fill = [&](double left, double top, double right, double bottom, double radius, COLORREF color, BYTE opacity, double outline = 0) {
+			fillRoundRect(pixels, stride, rect, left, top, right, bottom, radius, color, opacity, outline);
+		};
+		HFONT font = Flyout::createFont(layout.dpi);
+		HGDIOBJ previousFont = SelectObject(dc, font);
+
+		for (int i = 0; i < SETTING_COUNT; i++) {
+			char text[64];
+			describe(i, text);
+			Flyout::drawText(hWnd, dc, text, layout.label(i), DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+
+			// Track, in the accent color up to the thumb
+			const RECT slider = layout.slider(i);
+			const double y = (slider.top + slider.bottom) / 2.0, half = layout.scale(TRACK_THICKNESS) / 2.0;
+			const double x = layout.thumbX(i);
+			fill(layout.trackLeft() - half, y - half, layout.trackRight() + half, y + half, half, contrast, dark ? 140 : 115);
+			fill(layout.trackLeft() - half, y - half, x, y + half, half, accent, 255);
+
+			// Thumb: a ring around an accent dot, which grows while dragged
+			const double ring = layout.scale(THUMB_RADIUS);
+			const double dot = layout.scale(draggedSlider == i ? THUMB_DOT_DRAGGED_RADIUS : THUMB_DOT_RADIUS);
+			fill(x - ring - 1, y - ring - 1, x + ring + 1, y + ring + 1, ring + 1, contrast, 30);
+			fill(x - ring, y - ring, x + ring, y + ring, ring, dark ? RGB(69, 69, 69) : RGB(255, 255, 255), 255);
+			fill(x - dot, y - dot, x + dot, y + dot, dot, accent, 255);
+		}
+
+		auto drawButton = [&](const RECT& button, const char* text, bool pressed, bool enabled = true) {
+			fill(button.left, button.top, button.right, button.bottom, layout.scale(BUTTON_RADIUS),
+				RGB(255, 255, 255), dark ? (pressed || !enabled ? 15 : 30) : (pressed || !enabled ? 120 : 200));
+			Flyout::drawText(hWnd, dc, text, button, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX, !enabled);
+		};
+		drawButton(layout.unclip(), "Unclip", unclipPressed, clips());
+		drawButton(layout.compare(), "Compare", comparing);
+		drawButton(layout.reset(), "Reset", resetPressed);
+
+		if (showFocus) {
+			const RECT item = focused == FOCUS_UNCLIP ? layout.unclip() : focused == FOCUS_COMPARE ? layout.compare()
+				: focused == FOCUS_RESET ? layout.reset() : layout.slider(focused);
+			const double margin = layout.scale(3);
+			fill(item.left - margin, item.top - margin, item.right + margin, item.bottom + margin, layout.scale(BUTTON_RADIUS) + margin,
+				contrast, 255, layout.scale(2));
+		}
+
+		SelectObject(dc, previousFont);
+		DeleteObject(font);
+	}
+	if (buffer) EndBufferedPaint(buffer, TRUE);
+	EndPaint(hWnd, &ps);
+}
+
+static LRESULT CALLBACK WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam) {
+	switch (message) {
+	case WM_PAINT:
+		paint(hWnd);
+		return 0;
+
+	case WM_ERASEBKGND:
+		return 1;
+
+	case WM_LBUTTONDOWN: {
+		const Layout layout = layoutOf(hWnd);
+		const POINT point = { GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam) };
+		SetCapture(hWnd);
+		for (int i = 0; i < SETTING_COUNT; i++) {
+			const RECT slider = layout.slider(i);
+			if (!PtInRect(&slider, point)) continue;
+			// The thumb is dragged; beside it, the value moves by a step towards the click
+			const int thumbX = layout.thumbX(i);
+			focused = i;
+			if (abs(point.x - thumbX) <= layout.scale(THUMB_RADIUS)) draggedSlider = i;
+			else setValue(i, settings[i].value + (point.x > thumbX ? PAGE_STEP : -PAGE_STEP));
+		}
+		const RECT reset = layout.reset();
+		resetPressed = PtInRect(&reset, point) != FALSE;
+		if (resetPressed) focused = FOCUS_RESET;
+		const RECT unclipButton = layout.unclip();
+		unclipPressed = PtInRect(&unclipButton, point) && clips();
+		if (unclipPressed) focused = FOCUS_UNCLIP;
+		const RECT compare = layout.compare();
+		if (PtInRect(&compare, point)) {
+			focused = FOCUS_COMPARE;
+			setComparing(true);
+		}
+		showFocus = false;
+		InvalidateRect(hWnd, NULL, FALSE);
+		return 0;
+	}
+
+	case WM_MOUSEMOVE:
+		if (draggedSlider >= 0) setValue(draggedSlider, layoutOf(hWnd).valueAt(draggedSlider, GET_X_LPARAM(lParam)));
+		return 0;
+
+	case WM_LBUTTONUP: {
+		const Layout layout = layoutOf(hWnd);
+		const RECT reset = layout.reset(), unclipButton = layout.unclip();
+		const POINT point = { GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam) };
+		if (resetPressed && PtInRect(&reset, point)) resetAll();
+		if (unclipPressed && PtInRect(&unclipButton, point)) unclip();
+		ReleaseCapture(); // ends the drag in WM_CAPTURECHANGED
+		return 0;
+	}
+
+	case WM_CAPTURECHANGED:
+		draggedSlider = -1;
+		resetPressed = unclipPressed = false;
+		setComparing(false);
+		InvalidateRect(hWnd, NULL, FALSE);
+		return 0;
+
+	case WM_KEYDOWN:
+		showFocus = true;
+		if (wParam == VK_ESCAPE) DestroyWindow(hWnd);
+		else if (wParam == VK_TAB) focused = (focused + (GetKeyState(VK_SHIFT) < 0 ? FOCUS_COUNT - 1 : 1)) % FOCUS_COUNT;
+		else if (focused < SETTING_COUNT && (wParam == VK_LEFT || wParam == VK_RIGHT)) {
+			setValue(focused, settings[focused].value + (wParam == VK_RIGHT ? 1 : -1));
+		}
+		else if (wParam == VK_SPACE || wParam == VK_RETURN) {
+			if (focused == FOCUS_RESET) resetAll();
+			else if (focused == FOCUS_UNCLIP) unclip();
+			else if (focused == FOCUS_COMPARE) setComparing(true); // until the key is released
+		}
+		InvalidateRect(hWnd, NULL, FALSE);
+		return 0;
+
+	case WM_KEYUP:
+		if (wParam == VK_SPACE || wParam == VK_RETURN) setComparing(false);
+		return 0;
+
+	case WM_ACTIVATE:
+		// Closes when clicking elsewhere, like the flyouts of Windows
+		if (LOWORD(wParam) == WA_INACTIVE) PostMessage(hWnd, WM_CLOSE, 0, 0);
+		return 0;
+
+	case WM_DPICHANGED: {
+		const RECT* suggested = reinterpret_cast<RECT*>(lParam);
+		const SIZE size = Layout{ LOWORD(wParam) }.size();
+		SetWindowPos(hWnd, NULL, suggested->left, suggested->top, size.cx, size.cy, SWP_NOZORDER | SWP_NOACTIVATE);
+		InvalidateRect(hWnd, NULL, FALSE);
+		return 0;
+	}
+
+	case WM_SETTINGCHANGE:
+		Flyout::applyStyle(hWnd);
+		InvalidateRect(hWnd, NULL, FALSE);
+		return 0;
+
+	case WM_DESTROY:
+		window = NULL;
+		return 0;
+	}
+	return DefWindowProc(hWnd, message, wParam, lParam);
+}
+
+void ColorEffect::init() {
+	for (Setting& setting : settings) {
+		DWORD value, size = sizeof(value);
+		if (RegGetValueA(HKEY_CURRENT_USER, SETTINGS_REGISTRY_KEY, setting.registryValue, RRF_RT_REG_DWORD, NULL, &value, &size) == ERROR_SUCCESS)
+			setting.value = std::clamp(int(value), setting.minimum, setting.maximum);
+	}
+	apply();
+}
+
+void ColorEffect::showWindow() {
+	if (window) {
+		SetForegroundWindow(window);
+		return;
+	}
+
+	static bool registered = false;
+	if (!registered) {
+		WNDCLASSA windowClass = {};
+		windowClass.lpfnWndProc = WndProc;
+		windowClass.hInstance = GetModuleHandle(NULL);
+		windowClass.hCursor = LoadCursor(NULL, IDC_ARROW);
+		windowClass.lpszClassName = "RoxxorTool.ColorEffect";
+		registered = RegisterClassA(&windowClass) != 0;
+	}
+
+	// Real pixels, so that it stays sharp on scaled screens
+	const DPI_AWARENESS_CONTEXT previousContext = Flyout::beginPerMonitorDpi();
+
+	// Centered on the screen in use
+	MONITORINFO monitor = { sizeof(monitor) };
+	GetMonitorInfo(MonitorFromWindow(GetForegroundWindow(), MONITOR_DEFAULTTOPRIMARY), &monitor);
+	const RECT& area = monitor.rcWork;
+	window = CreateWindowExA(WS_EX_TOPMOST | WS_EX_TOOLWINDOW, "RoxxorTool.ColorEffect", "Screen colors", WS_POPUP,
+		area.left, area.top, 1, 1, NULL, NULL, GetModuleHandle(NULL), NULL); // on that screen, to get its DPI
+	if (window) {
+		const SIZE size = layoutOf(window).size();
+		SetWindowPos(window, NULL, (area.left + area.right - size.cx) / 2, (area.top + area.bottom - size.cy) / 2,
+			size.cx, size.cy, SWP_NOZORDER | SWP_NOACTIVATE);
+		Flyout::applyStyle(window);
+		ShowWindow(window, SW_SHOW);
+		SetForegroundWindow(window);
+	}
+
+	Flyout::endPerMonitorDpi(previousContext);
+}

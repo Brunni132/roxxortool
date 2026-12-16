@@ -2,6 +2,7 @@
 #include "Precompiled.h"
 #include "KbdHook.h"
 #include "AudioMixer.h"
+#include "ColorEffect.h"
 #include "Config.h"
 #include "KbdLayoutTranslators.h"
 #include "Main.h"
@@ -303,6 +304,11 @@ static LRESULT processKey(int nCode, WPARAM wParam, LPARAM lParam) {
 		// Not from the hook: notifying every app can take a while
 		const bool appsOnly = config.toggleDarkTheme == ThemeToggle::Apps;
 		TaskManager::RunLater([appsOnly] { Desktop::ToggleDarkTheme(appsOnly); }, 0);
+		return 1;
+	}
+
+	if (nKey == 'G' && isDown && pressed.matches(Mod::Ctrl | Mod::Win)) {
+		TaskManager::RunLaterOnSameThread(ColorEffect::showWindow);
 		return 1;
 	}
 

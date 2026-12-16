@@ -303,6 +303,7 @@
     <ClCompile Include="TaskManager.SameThread.cpp" />
     <ClCompile Include="Utilities.cpp" />
     <ClCompile Include="StatusWindow.cpp" />
+    <ClCompile Include="ColorEffect.cpp" />
     <ClCompile Include="Desktop.cpp" />
     <ClCompile Include="ForegroundWindow.cpp" />
     <ClCompile Include="WindowsExplorer.cpp" />
@@ -324,7 +325,9 @@
     <ClInclude Include="TaskManager.h" />
     <ClInclude Include="Utilities.h" />
     <ClInclude Include="StatusWindow.h" />
+    <ClInclude Include="ColorEffect.h" />
     <ClInclude Include="Desktop.h" />
+    <ClInclude Include="Flyout.h" />
     <ClInclude Include="ForegroundWindow.h" />
     <ClInclude Include="WindowsExplorer.h" />
     <ClInclude Include="WMI.h" />
