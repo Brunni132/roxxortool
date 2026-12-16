@@ -3,6 +3,7 @@
 
 #include <dwmapi.h>
 #include <uxtheme.h>
+#include <algorithm>
 
 #pragma comment(lib, "dwmapi.lib")
 #pragma comment(lib, "uxtheme.lib")
@@ -12,39 +13,139 @@
 
 // Sizes are in pixels at 100% scaling
 constexpr int fontSize = 14;
+constexpr int horizontalPadding = 24;
+constexpr int minimumWidth = 200; // keeps short messages from resizing the window at every change
+constexpr int windowHeight = 50;
+constexpr BYTE COLOR_TINT_OPACITY = 140; // accent color over the Windows 11 backdrop
+constexpr BYTE WIN10_TINT_OPACITY = 204; // Windows 10 gives an untinted blur, so it needs more
 
 static bool alreadyRegistered = false;
 static HWND g_hWnd;
 static char text[100];
-static int windowWidth, windowHeight;
-static bool hasBackdrop, darkTheme;
+static bool isWindows11, darkTheme, useAccentColor;
+static COLORREF accentColor;
+
+static const char* PERSONALIZE_KEY = "Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize";
 
 // Flyouts follow the "Windows mode" (taskbar) theme rather than the application one
 static bool isSystemThemeDark() {
 	DWORD usesLightTheme = 0, size = sizeof(usesLightTheme);
-	RegGetValueA(HKEY_CURRENT_USER, "Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
+	RegGetValueA(HKEY_CURRENT_USER, PERSONALIZE_KEY,
 		"SystemUsesLightTheme", RRF_RT_REG_DWORD, NULL, &usesLightTheme, &size);
 	return !usesLightTheme;
 }
 
-// Acrylic background and rounded corners, like the Windows 11 flyouts
+// "Show accent color on Start and taskbar", which Windows only offers in dark mode
+static bool isAccentColorOnTaskbar() {
+	DWORD enabled = 0, size = sizeof(enabled);
+	RegGetValueA(HKEY_CURRENT_USER, PERSONALIZE_KEY, "ColorPrevalence", RRF_RT_REG_DWORD, NULL, &enabled, &size);
+	return enabled != 0;
+}
+
+// The taskbar uses a darker shade of the accent color
+static bool readTaskbarAccentColor(COLORREF& color) {
+	BYTE palette[8 * 4]; // RGBA: light 3 to 1, accent, dark 1 to 3, complement
+	DWORD size = sizeof(palette);
+	if (RegGetValueA(HKEY_CURRENT_USER, "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Accent",
+		"AccentPalette", RRF_RT_REG_BINARY, NULL, palette, &size) != ERROR_SUCCESS || size != sizeof(palette)) return false;
+
+	const BYTE* dark2 = palette + 5 * 4;
+	color = RGB(dark2[0], dark2[1], dark2[2]);
+	return true;
+}
+
+// Windows 10 has no public API for acrylic, so this relies on the undocumented one used by its own shell
+static void enableWindows10Acrylic(HWND hWnd, COLORREF tint, BYTE alpha) {
+	struct AccentPolicy { int state; int flags; DWORD gradientColor; int animationId; };
+	struct CompositionAttributeData { int attribute; void* data; SIZE_T size; };
+	constexpr int ACCENT_ENABLE_ACRYLICBLURBEHIND = 4, WCA_ACCENT_POLICY = 19;
+
+	using SetWindowCompositionAttributeFn = BOOL(WINAPI*)(HWND, CompositionAttributeData*);
+	static const auto setWindowCompositionAttribute = reinterpret_cast<SetWindowCompositionAttributeFn>(
+		GetProcAddress(GetModuleHandleA("user32.dll"), "SetWindowCompositionAttribute"));
+	if (!setWindowCompositionAttribute) return;
+
+	// The color is in ABGR order
+	AccentPolicy policy = { ACCENT_ENABLE_ACRYLICBLURBEHIND, 0, DWORD(alpha) << 24 | tint, 0 };
+	CompositionAttributeData data = { WCA_ACCENT_POLICY, &policy, sizeof(policy) };
+	setWindowCompositionAttribute(hWnd, &data);
+}
+
+// Acrylic background, plus rounded corners on Windows 11, like the system flyouts
 static void applyAppearance(HWND hWnd) {
 	darkTheme = isSystemThemeDark();
+	useAccentColor = darkTheme && isAccentColorOnTaskbar() && readTaskbarAccentColor(accentColor);
 	const BOOL useDarkMode = darkTheme;
 	DwmSetWindowAttribute(hWnd, DWMWA_USE_IMMERSIVE_DARK_MODE, &useDarkMode, sizeof(useDarkMode));
 
 	const DWM_WINDOW_CORNER_PREFERENCE corners = DWMWCP_ROUND;
 	DwmSetWindowAttribute(hWnd, DWMWA_WINDOW_CORNER_PREFERENCE, &corners, sizeof(corners));
 
-	const MARGINS wholeWindow = { -1, -1, -1, -1 };
-	DwmExtendFrameIntoClientArea(hWnd, &wholeWindow);
-
-	// Fails before Windows 11 22H2, in which case we paint an opaque background ourselves
+	// Only Windows 11 knows this attribute
 	const DWM_SYSTEMBACKDROP_TYPE backdrop = DWMSBT_TRANSIENTWINDOW;
-	hasBackdrop = SUCCEEDED(DwmSetWindowAttribute(hWnd, DWMWA_SYSTEMBACKDROP_TYPE, &backdrop, sizeof(backdrop)));
+	isWindows11 = SUCCEEDED(DwmSetWindowAttribute(hWnd, DWMWA_SYSTEMBACKDROP_TYPE, &backdrop, sizeof(backdrop)));
+
+	if (isWindows11) {
+		const MARGINS wholeWindow = { -1, -1, -1, -1 };
+		DwmExtendFrameIntoClientArea(hWnd, &wholeWindow);
+	}
+	else {
+		const COLORREF tint = useAccentColor ? accentColor : darkTheme ? RGB(31, 31, 31) : RGB(242, 242, 242);
+		enableWindows10Acrylic(hWnd, tint, WIN10_TINT_OPACITY);
+	}
 
 	// DWM only renders the backdrop for windows that look active, which ours never is
 	SendMessage(hWnd, WM_NCACTIVATE, TRUE, 0);
+}
+
+static void paintBackground(HPAINTBUFFER buffer, const RECT& rect) {
+	if (isWindows11 && useAccentColor) {
+		// Let some of the backdrop show through the color
+		constexpr BYTE alpha = COLOR_TINT_OPACITY;
+		RGBQUAD* pixels;
+		int stride; // in pixels, can be wider than the window
+		if (SUCCEEDED(GetBufferedPaintBits(buffer, &pixels, &stride))) {
+			const RGBQUAD premultiplied = {
+				BYTE(GetBValue(accentColor) * alpha / 255),
+				BYTE(GetGValue(accentColor) * alpha / 255),
+				BYTE(GetRValue(accentColor) * alpha / 255),
+				alpha
+			};
+			for (int y = 0; y < rect.bottom; y++)
+				std::fill_n(pixels + y * stride, rect.right, premultiplied);
+		}
+	}
+	else {
+		BufferedPaintClear(buffer, NULL); // fully transparent: the backdrop shows through
+	}
+}
+
+static HFONT createFont(UINT dpi) {
+	return CreateFontW(-MulDiv(fontSize, dpi, USER_DEFAULT_SCREEN_DPI), 0, 0, 0, FW_NORMAL,
+		FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY,
+		DEFAULT_PITCH, isWindows11 ? L"Segoe UI Variable Text" : L"Segoe UI");
+}
+
+static void getWideText(WCHAR (&wideText)[numberof(text)]) {
+	MultiByteToWideChar(CP_ACP, 0, text, -1, wideText, numberof(wideText));
+}
+
+// Width of the window needed to display the current text, in real pixels
+static int measureWindowWidth(HWND hWnd, UINT dpi) {
+	WCHAR wideText[numberof(text)] = L"";
+	getWideText(wideText);
+
+	HDC dc = GetDC(hWnd);
+	HFONT font = createFont(dpi);
+	HGDIOBJ previousFont = SelectObject(dc, font);
+	SIZE size = {};
+	GetTextExtentPoint32W(dc, wideText, (int)wcslen(wideText), &size);
+	SelectObject(dc, previousFont);
+	DeleteObject(font);
+	ReleaseDC(hWnd, dc);
+
+	return std::max<int>(size.cx + 2 * MulDiv(horizontalPadding, dpi, USER_DEFAULT_SCREEN_DPI),
+		MulDiv(minimumWidth, dpi, USER_DEFAULT_SCREEN_DPI));
 }
 
 static void paint(HWND hWnd) {
@@ -57,23 +158,13 @@ static void paint(HWND hWnd) {
 	HDC dc;
 	HPAINTBUFFER buffer = BeginBufferedPaint(windowDc, &rect, BPBF_TOPDOWNDIB, NULL, &dc);
 	if (buffer) {
-		if (hasBackdrop) {
-			BufferedPaintClear(buffer, NULL); // fully transparent: the backdrop shows through
-		}
-		else {
-			HBRUSH background = CreateSolidBrush(darkTheme ? RGB(44, 44, 44) : RGB(243, 243, 243));
-			FillRect(dc, &rect, background);
-			DeleteObject(background);
-			BufferedPaintSetAlpha(buffer, NULL, 255);
-		}
+		paintBackground(buffer, rect);
 
-		HFONT font = CreateFontW(-MulDiv(fontSize, GetDpiForWindow(hWnd), USER_DEFAULT_SCREEN_DPI), 0, 0, 0, FW_NORMAL,
-			FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY,
-			DEFAULT_PITCH, L"Segoe UI Variable Text");
+		HFONT font = createFont(GetDpiForWindow(hWnd));
 		HGDIOBJ previousFont = SelectObject(dc, font);
 
 		WCHAR wideText[numberof(text)] = L"";
-		MultiByteToWideChar(CP_ACP, 0, text, -1, wideText, numberof(wideText));
+		getWideText(wideText);
 
 		HTHEME theme = OpenThemeData(hWnd, L"WINDOW");
 		if (theme) {
@@ -145,16 +236,9 @@ static ATOM MyRegisterClass(HINSTANCE hInstance)
 
 // Needs the text variable to be set to the message text to show
 // If the text is an empty string, the window is hidden if active / nothing is shown
-// A width of 0 covers the whole monitor
-static void showMessageInternal(int delayMs, int width = 200, int height = 50) {
+static void showMessageInternal(int delayMs, bool coverMonitor = false) {
 	const bool isEmptyMessage = !text[0];
 
-	if (g_hWnd && (windowWidth != width || windowHeight != height)) {
-		KillTimer(g_hWnd, 0);
-		DestroyWindow(g_hWnd);
-	}
-
-	windowWidth = width, windowHeight = height;
 	if (g_hWnd) {
 		KillTimer(g_hWnd, 0);
 		SetTimer(g_hWnd, 0, delayMs, NULL);
@@ -164,9 +248,15 @@ static void showMessageInternal(int delayMs, int width = 200, int height = 50) {
 	// Work in real pixels so that the window stays sharp on scaled displays
 	const DPI_AWARENESS_CONTEXT previousContext = SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
 
+	const HMONITOR targetMonitor = MonitorFromWindow(GetForegroundWindow(), MONITOR_DEFAULTTOPRIMARY);
 	MONITORINFO monitorInfo = { sizeof(monitorInfo) };
-	GetMonitorInfo(MonitorFromWindow(GetForegroundWindow(), MONITOR_DEFAULTTOPRIMARY), &monitorInfo);
+	GetMonitorInfo(targetMonitor, &monitorInfo);
 	const RECT& monitor = monitorInfo.rcMonitor;
+
+	// Moving a visible window to another monitor before knowing its final size would show it jumping around
+	if (g_hWnd && MonitorFromWindow(g_hWnd, MONITOR_DEFAULTTONEAREST) != targetMonitor) {
+		DestroyWindow(g_hWnd);
+	}
 
 	const bool isNewWindow = !g_hWnd;
 	if (isNewWindow) {
@@ -175,22 +265,20 @@ static void showMessageInternal(int delayMs, int width = 200, int height = 50) {
 		alreadyRegistered = true;
 		// Never takes the focus away from the application in use, and doesn't appear in Alt+Tab
 		g_hWnd = CreateWindowEx(WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, szWindowClass, szWindowTitle, WS_POPUP,
-			monitor.left, monitor.top, 0, 0, NULL, NULL, GetModuleHandle(NULL), 0);
+			monitor.left, monitor.top, 1, 1, NULL, NULL, GetModuleHandle(NULL), 0); // hidden for now
+		if (g_hWnd) applyAppearance(g_hWnd);
 	}
 
 	if (g_hWnd) {
-		// Move to the target monitor first, to know which scaling applies there
-		SetWindowPos(g_hWnd, HWND_TOPMOST, monitor.left, monitor.top, 0, 0, SWP_NOSIZE | SWP_NOACTIVATE);
 		const UINT dpi = GetDpiForWindow(g_hWnd);
-		const int realWidth = width ? MulDiv(width, dpi, USER_DEFAULT_SCREEN_DPI) : monitor.right - monitor.left;
-		const int realHeight = width ? MulDiv(height, dpi, USER_DEFAULT_SCREEN_DPI) : monitor.bottom - monitor.top;
+		const int realWidth = coverMonitor ? monitor.right - monitor.left : measureWindowWidth(g_hWnd, dpi);
+		const int realHeight = coverMonitor ? monitor.bottom - monitor.top : MulDiv(windowHeight, dpi, USER_DEFAULT_SCREEN_DPI);
 		SetWindowPos(g_hWnd, HWND_TOPMOST,
 			(monitor.right + monitor.left - realWidth) / 2,
 			(monitor.bottom + monitor.top - realHeight) / 2,
 			realWidth, realHeight, SWP_NOACTIVATE);
 
 		if (isNewWindow) {
-			applyAppearance(g_hWnd);
 			ShowWindow(g_hWnd, SW_SHOWNOACTIVATE);
 			SetTimer(g_hWnd, 0, delayMs, NULL);
 		}
@@ -203,7 +291,7 @@ static void showMessageInternal(int delayMs, int width = 200, int height = 50) {
 
 void StatusWindow::showPgControlsBlocked(bool blocked) {
 	strcpy_s(text, blocked ? "PgUp/PgDown/Home/End blocked: use CapsLock + arrows only" : "PgUp/PgDown/Home/End restored");
-	showMessageInternal(2000, 450);
+	showMessageInternal(2000);
 }
 
 void StatusWindow::showBrightness(int brightnessLevel) {
@@ -227,7 +315,7 @@ void StatusWindow::showVolume(bool logarithmic, double volumeLevel) {
 
 void StatusWindow::ShowBlocked() {
 	strcpy_s(text, "CapsLock set; ignoring keystroke");
-	showMessageInternal(2000, 0, 0);
+	showMessageInternal(2000, true);
 }
 
 void StatusWindow::showMessage(const char *message, int timeToLeaveOpen) {
