@@ -67,7 +67,7 @@ namespace {
 
 void Desktop::ShowStartMenu() {
 	HWND hwnd = FindWindow("Shell_TrayWnd", NULL);
-	SendMessage(hwnd, WM_SYSCOMMAND, SC_TASKLIST, 0);
+	PostMessage(hwnd, WM_SYSCOMMAND, SC_TASKLIST, 0); // Doesn't wait for Explorer, which may be busy
 }
 
 void Desktop::FocusTaskBar(function<void()> andRun) {
@@ -80,17 +80,19 @@ void Desktop::FocusTaskBar(function<void()> andRun) {
 }
 
 void Desktop::ShowTaskView() {
-	ShellExecuteW(nullptr, L"open", L"shell:::{3080F90E-D7AD-11D9-BD98-0000947B0257}",
-		nullptr, nullptr, SW_SHOWNORMAL);
+	TaskManager::RunLater([] {
+		ShellExecuteW(nullptr, L"open", L"shell:::{3080F90E-D7AD-11D9-BD98-0000947B0257}",
+			nullptr, nullptr, SW_SHOWNORMAL);
+	});
 }
 
-// The switch is deferred because Windows refuses outgoing COM calls while a keyboard hook is being processed
+// The switch runs on the worker thread: it is slow, and Windows refuses outgoing COM calls while a keyboard hook is being processed
 void Desktop::SwitchToDesktop(int index) {
-	if (index >= 0) TaskManager::RunLaterOnSameThread([index] { switchDesktop(index, 0); });
+	if (index >= 0) TaskManager::RunLater([index] { switchDesktop(index, 0); });
 }
 
 void Desktop::SwitchToAdjacentDesktop(int direction) {
-	if (direction == -1 || direction == 1) TaskManager::RunLaterOnSameThread([direction] { switchDesktop(0, direction); });
+	if (direction == -1 || direction == 1) TaskManager::RunLater([direction] { switchDesktop(0, direction); });
 }
 
 void Desktop::ToggleDarkTheme(bool appsOnly) {

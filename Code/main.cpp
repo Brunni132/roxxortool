@@ -86,10 +86,10 @@ int APIENTRY WinMain(HINSTANCE hInstance,
 	freopen("CON", "w", stdout);
 #endif
 
-	AudioMixer::init(config.logarithmicVolume);
+	TaskManager::init();
+	TaskManager::RunLater([] { AudioMixer::init(config.logarithmicVolume); }); // used from the worker thread only
 	KbdHook::start();
 	MouseHook::start();
-	TaskManager::init();
 	ForegroundWindow::init();
 	ColorEffectsWindow::init();
 
@@ -99,7 +99,6 @@ int APIENTRY WinMain(HINSTANCE hInstance,
 		DispatchMessage(&msg);
 	}
 
-	AudioMixer::terminate();
 	KbdHook::terminate();
 	MouseHook::terminate();
 	ForegroundWindow::terminate();

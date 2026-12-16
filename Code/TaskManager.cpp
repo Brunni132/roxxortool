@@ -19,6 +19,8 @@ static list<Action> actionQueue;
 static std::mutex queueMutex; // Protects actionQueue
 
 static DWORD WINAPI ActionWorkerThread(LPVOID lpParam) {
+	// The tasks use COM (audio, virtual desktops, ShellExecute)
+	CoInitialize(NULL);
 	while (!exitRequested) {
 		// One at a time: the queue may change while we're not holding the lock
 		for (;;) {
@@ -46,6 +48,7 @@ static DWORD WINAPI ActionWorkerThread(LPVOID lpParam) {
 		WaitForSingleObjectEx(hQueueReadyEvent, static_cast<DWORD>(timeout), true);
 	}
 
+	CoUninitialize();
 	return 0;
 }
 

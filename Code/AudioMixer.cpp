@@ -15,13 +15,8 @@ void AudioMixer::init(bool logarithmic) {
 	HRESULT hr;
 	g_logarithmic = logarithmic;
 
-	CoInitialize(NULL);
 	hr = CoCreateInstance(__uuidof(MMDeviceEnumerator), NULL, CLSCTX_INPROC_SERVER, __uuidof(IMMDeviceEnumerator), (LPVOID *)&deviceEnumerator);
 	updateWithDefaultEndpoint();
-}
-
-void AudioMixer::terminate() {
-	CoUninitialize();
 }
 
 vol_t AudioMixer::getVolume() {
@@ -76,7 +71,7 @@ void AudioMixer::decrementVolume(float increment) {
 static IAudioEndpointVolume* getDefaultMicrophone(ERole role) {
 	IMMDevice* device = NULL;
 	IAudioEndpointVolume* endpoint = NULL;
-	if (SUCCEEDED(deviceEnumerator->GetDefaultAudioEndpoint(eCapture, role, &device))) {
+	if (deviceEnumerator && SUCCEEDED(deviceEnumerator->GetDefaultAudioEndpoint(eCapture, role, &device))) {
 		device->Activate(__uuidof(IAudioEndpointVolume), CLSCTX_INPROC_SERVER, NULL, (LPVOID*)&endpoint);
 		device->Release();
 	}
@@ -112,6 +107,7 @@ void updateWithDefaultEndpoint() {
 		g_endpointVolume = NULL;
 	}
 
+	if (!deviceEnumerator) return;
 	hr = deviceEnumerator->GetDefaultAudioEndpoint(eRender, eConsole, &defaultDevice);
 	//	deviceEnumerator->Release();
 	//	deviceEnumerator = NULL;

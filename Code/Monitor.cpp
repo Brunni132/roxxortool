@@ -213,47 +213,38 @@ static bool shouldReadBrightnessNow(MonitorInfo *mi) {
 	return shouldRead;
 }
 
-void Monitor::increaseBrightnessBy(int by) {
+// Changes the brightness of the monitor of the foreground window by a signed amount
+static void changeBrightnessBy(int by) {
 	DWORD numMonitors;
 	HMONITOR hMonitor = getCurrentMonitor();
 	MONITORINFOEX monitorInfo;
 	monitorInfo.cbSize = sizeof(monitorInfo);
 	GetMonitorInfo(hMonitor, &monitorInfo);
 	PHYSICAL_MONITOR *monitors = getHandleToPhysicalMonitors(hMonitor, &numMonitors);
+	// Without a physical monitor (e.g. some docks), DDC/CI fails and WMI is used
+	HANDLE hPhysicalMonitor = monitors ? monitors[0].hPhysicalMonitor : NULL;
 	MonitorInfo *mi = getMonitorInfoForName(monitorInfo.szDevice);
 	if (shouldReadBrightnessNow(mi)) {
-		sc_get(mi, monitors->hPhysicalMonitor, &monitorInfo);
-		// Round up
-		if (by != 0) {
-			mi->currentBrightness = (int)(mi->currentBrightness / by) * by;
-		}
+		sc_get(mi, hPhysicalMonitor, &monitorInfo);
+		// Snap to a multiple of the step, in the direction of the change: 53 goes to 55 or 50 with a step of 5
+		if (by > 0) mi->currentBrightness = mi->currentBrightness / by * by;
+		else if (by < 0) mi->currentBrightness = (mi->currentBrightness - by - 1) / -by * -by;
 	}
 	if (mi->inited) {
-		mi->currentBrightness += by;
-		if (mi->currentBrightness > mi->maxBrightness)
-			mi->currentBrightness = mi->maxBrightness;
+		mi->currentBrightness = max(mi->minBrightness, min(mi->maxBrightness, mi->currentBrightness + by));
 		if (mi->lastBrightness != mi->currentBrightness)
-			sc_set(mi, monitors->hPhysicalMonitor, &monitorInfo);
+			sc_set(mi, hPhysicalMonitor, &monitorInfo);
 	}
-	DestroyPhysicalMonitors(numMonitors, monitors);
+	if (monitors) {
+		DestroyPhysicalMonitors(numMonitors, monitors); // closes the handles only
+		free(monitors);
+	}
+}
+
+void Monitor::increaseBrightnessBy(int by) {
+	changeBrightnessBy(by);
 }
 
 void Monitor::decreaseBrightnessBy(int by) {
-	DWORD numMonitors;
-	HMONITOR hMonitor = getCurrentMonitor();
-	MONITORINFOEX monitorInfo;
-	monitorInfo.cbSize = sizeof(monitorInfo);
-	GetMonitorInfo(hMonitor, &monitorInfo);
-	PHYSICAL_MONITOR *monitors = getHandleToPhysicalMonitors(hMonitor, &numMonitors);
-	MonitorInfo *mi = getMonitorInfoForName(monitorInfo.szDevice);
-	if (shouldReadBrightnessNow(mi))
-		sc_get(mi, monitors->hPhysicalMonitor, &monitorInfo);
-	if (mi->inited) {
-		mi->currentBrightness -= by;
-		if (mi->currentBrightness < mi->minBrightness)
-			mi->currentBrightness = mi->minBrightness;
-		if (mi->lastBrightness != mi->currentBrightness)
-			sc_set(mi, monitors->hPhysicalMonitor, &monitorInfo);
-	}
-	DestroyPhysicalMonitors(numMonitors, monitors);
+	changeBrightnessBy(-by);
 }

@@ -7,16 +7,18 @@ bool WindowsExplorer::isActive() {
 	HWND hWnd;
 	DWORD processId;
 	HANDLE hProcess;
-	char processName[MAX_PATH];
+	char processName[MAX_PATH] = "";
 
 	// Get the active window process name
 	hWnd = GetForegroundWindow();
 	GetWindowThreadProcessId(hWnd, &processId);
 	hProcess = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, processId);
+	if (!hProcess) return false;
 	GetProcessImageFileName(hProcess, processName, numberof(processName));
 	CloseHandle(hProcess);
 
-	return !strcmp(processName + strlen(processName) - 13, "\\explorer.exe");
+	const size_t length = strlen(processName);
+	return length >= 13 && !strcmp(processName + length - 13, "\\explorer.exe");
 }
 
 void WindowsExplorer::toggleShowHideFolders() {

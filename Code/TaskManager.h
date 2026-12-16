@@ -14,7 +14,7 @@ namespace TaskManager {
 
 	uint64_t CurrentTime();
 
-	// On the worker thread: for anything slow, that must not block the hooks
+	// On the worker thread: for anything slow, that must not block the hooks (the hooks run on the main thread)
 	void RunLater(function<void()> code, int delayMs = 0);
 	// Cancels any pending task with the same name first
 	void RunNamedLater(NamedTask taskName, function<void()> code, int delayMs = 0);

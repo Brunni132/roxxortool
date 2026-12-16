@@ -4,9 +4,8 @@ namespace AudioMixer {
 	// Volume type
 	typedef float vol_t;
 
-	// Initializes the mixer, necessary before use
+	// Initializes the mixer, necessary before use. Everything must be called from the TaskManager worker thread (COM)
 	extern void init(bool logarithmic);
-	extern void terminate();
 	extern vol_t getVolume();
 	extern void setVolume(vol_t newVolume);
 	extern void incrementVolume(float increment);

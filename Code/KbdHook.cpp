@@ -99,8 +99,10 @@ void preventStartMenu() { // use that when releasing the Win key
 }
 
 static void openFolderShortcut(FolderShortcut folder) {
-	if (folder == FolderShortcut::QuickAccess) WindowsExplorer::showQuickAccessWindow();
-	else if (folder == FolderShortcut::UserFolder) WindowsExplorer::showHomeFolderWindow();
+	TaskManager::RunLater([folder] { // ShellExecute is slow and uses COM, which is refused from within the hook
+		if (folder == FolderShortcut::QuickAccess) WindowsExplorer::showQuickAccessWindow();
+		else if (folder == FolderShortcut::UserFolder) WindowsExplorer::showHomeFolderWindow();
+	});
 }
 
 static void loadRegistryBackedVars() {
@@ -290,7 +292,7 @@ static LRESULT processKey(int nCode, WPARAM wParam, LPARAM lParam) {
 	}
 
 	if (config.winAltMToggleMic && isDown && nKey == 'M' && pressed.matches(Mod::Win | Mod::Alt, Mod::Ctrl)) {
-		TaskManager::RunLaterOnSameThread(AudioMixer::toggleMicrophone);
+		TaskManager::RunLater(AudioMixer::toggleMicrophone);
 		return 1;
 	}
 
@@ -314,14 +316,14 @@ static LRESULT processKey(int nCode, WPARAM wParam, LPARAM lParam) {
 		if (nKey == VK_F9) {
 			if (isDown) {
 				int qty = pressed.shift() ? 1 : config.brightnessIncrementQuantity;
-				TaskManager::RunLaterOnSameThread([qty] { Monitor::decreaseBrightnessBy(qty); });
+				TaskManager::RunLater([qty] { Monitor::decreaseBrightnessBy(qty); });
 			}
 			return 1;
 		}
 		else if (nKey == VK_F10) {
 			if (isDown) {
 				int qty = pressed.shift() ? 1 : config.brightnessIncrementQuantity;
-				TaskManager::RunLaterOnSameThread([qty] { Monitor::increaseBrightnessBy(qty); });
+				TaskManager::RunLater([qty] { Monitor::increaseBrightnessBy(qty); });
 			}
 			return 1;
 		}
@@ -346,18 +348,18 @@ static LRESULT processKey(int nCode, WPARAM wParam, LPARAM lParam) {
 		}
 		else if (nKey == VK_F11) {
 			auto qty = pressed.shift() ? 1 : config.volumeIncrementQuantity;
-			if (isDown) AudioMixer::decrementVolume(qty);
+			if (isDown) TaskManager::RunLater([qty] { AudioMixer::decrementVolume(qty); });
 			return 1;
 		}
 		else if (nKey == VK_F12) {
 			auto qty = pressed.shift() ? 1 : config.volumeIncrementQuantity;
-			if (isDown) AudioMixer::incrementVolume(qty);
+			if (isDown) TaskManager::RunLater([qty] { AudioMixer::incrementVolume(qty); });
 			return 1;
 		}
 	}
 
 	// Insert -> start screen saver & lock
-	if (config.startScreenSaverWithInsert && isDown && nKey == VK_INSERT) {
+	if (config.startScreenSaverWithInsert && isDown && nKey == VK_INSERT && pressed.matches(0)) {
 		//LockMachineOnNextAction();
 		PostMessage(GetForegroundWindow(), WM_SYSCOMMAND, SC_SCREENSAVE, 0); // Doesn't block the hook
 		return 1;
@@ -377,12 +379,12 @@ static LRESULT processKey(int nCode, WPARAM wParam, LPARAM lParam) {
 		int processed = 0;
 		if (nKey == VK_VOLUME_DOWN) {
 			// Molette -
-			TaskManager::RunLaterOnSameThread([] { AudioMixer::decrementVolume(config.volumeIncrementQuantity); });
+			TaskManager::RunLater([] { AudioMixer::decrementVolume(config.volumeIncrementQuantity); });
 			processed = VK_VOLUME_DOWN;
 		}
 		else if (nKey == VK_VOLUME_UP) {
 			// Molette +
-			TaskManager::RunLaterOnSameThread([] { AudioMixer::incrementVolume(config.volumeIncrementQuantity); });
+			TaskManager::RunLater([] { AudioMixer::incrementVolume(config.volumeIncrementQuantity); });
 			processed = VK_VOLUME_UP;
 		}
 
@@ -468,7 +470,7 @@ static LRESULT processKey(int nCode, WPARAM wParam, LPARAM lParam) {
 
 		HWND hWnd = GetForegroundWindow();
 		if (!shouldIgnoreWindow(hWnd)) {
-			ShowWindow(hWnd, SW_MINIMIZE);
+			ShowWindowAsync(hWnd, SW_MINIMIZE); // Doesn't wait for the window, which may be hung
 		}
 		return 1;
 	}
@@ -478,10 +480,8 @@ static LRESULT processKey(int nCode, WPARAM wParam, LPARAM lParam) {
 
 		HWND hWnd = GetForegroundWindow();
 		if (!shouldIgnoreWindow(hWnd)) {
-			// If done synchronously, some windows (SublimeText) can cause issues when closing the window and it's asking for changes
-			TaskManager::RunLater([=] {
-				SendMessage(hWnd, WM_SYSCOMMAND, SC_CLOSE, 0);
-			}, 0);
+			// Posted: waiting would block us on windows that ask to save changes (SublimeText) or are hung
+			PostMessage(hWnd, WM_SYSCOMMAND, SC_CLOSE, 0);
 		}
 
 		//{
@@ -575,7 +575,7 @@ static LRESULT processKey(int nCode, WPARAM wParam, LPARAM lParam) {
 		}
 		else if (isWinKey && wParam == WM_KEYUP) {
 			if (eatNextWinKey) {
-				// Quickly tap Alt
+				// Quickly tap Ctrl
 				MySendInput({
 					{.type = INPUT_KEYBOARD, .ki = {.wVk = VK_LCONTROL, .dwFlags = 0 } },
 					{.type = INPUT_KEYBOARD, .ki = {.wVk = VK_LCONTROL, .dwFlags = KEYEVENTF_KEYUP } }
