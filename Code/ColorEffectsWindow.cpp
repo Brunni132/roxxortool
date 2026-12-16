@@ -23,7 +23,7 @@ static struct Setting {
 	{ "ColorTemperature", 25, 100, 65, 65 },
 };
 enum { BLACK_LEVEL, ADDITION, MULTIPLICATION, SATURATION, TEMPERATURE, SETTING_COUNT };
-static bool comparing; // While the Compare button is held, the screen is shown unmodified
+static bool disabled; // With the Disable button, the screen is shown unmodified. Not saved: the colors come back when the app restarts
 
 // Below this brightness of white (in hundredths, multiplication + addition), the settings aren't applied,
 // as the screen would be too dark to see anything, including this window to fix them
@@ -54,7 +54,7 @@ static void apply() {
 		initialized = magInitialize();
 	}
 
-	auto valueOf = [](int i) { return comparing ? settings[i].neutral : settings[i].value; };
+	auto valueOf = [](int i) { return disabled ? settings[i].neutral : settings[i].value; };
 	if (valueOf(MULTIPLICATION) + valueOf(ADDITION) < MIN_WHITE) {
 		StatusWindow::showMessage("Not applying screen colors, would be invisible.", 1000);
 		return;
@@ -104,9 +104,9 @@ constexpr int PAGE_STEP = 5; // a click beside the thumb or PgUp/PgDn: 0.05, or 
 
 static HWND window;
 static int draggedSlider = -1;
-static bool resetPressed, unclipPressed;
+static bool resetPressed, unclipPressed, togglePressed;
 // Keyboard focus: the sliders, then the buttons. The focus ring only shows once the keyboard was used, like in Windows
-enum { FOCUS_UNCLIP = SETTING_COUNT, FOCUS_COMPARE, FOCUS_RESET, FOCUS_COUNT };
+enum { FOCUS_UNCLIP = SETTING_COUNT, FOCUS_TOGGLE, FOCUS_RESET, FOCUS_COUNT };
 static int focused;
 static bool showFocus;
 
@@ -138,13 +138,13 @@ struct Layout {
 		const int top = scale(PADDING + SETTING_COUNT * (LABEL_HEIGHT + SLIDER_HEIGHT) + BUTTON_GAP);
 		return { scale(WIDTH - PADDING - BUTTON_WIDTH), top, scale(WIDTH - PADDING), top + scale(BUTTON_HEIGHT) };
 	}
-	RECT compare() const { // left of Reset
+	RECT toggle() const { // left of Reset
 		RECT rect = reset();
 		OffsetRect(&rect, -scale(BUTTON_WIDTH + BUTTON_GAP), 0);
 		return rect;
 	}
-	RECT unclip() const { // left of Compare
-		RECT rect = compare();
+	RECT unclip() const { // left of Disable
+		RECT rect = toggle();
 		OffsetRect(&rect, -scale(BUTTON_WIDTH + BUTTON_GAP), 0);
 		return rect;
 	}
@@ -171,6 +171,7 @@ static void setValue(int i, int value) {
 	value = std::clamp(value, setting.minimum, setting.maximum);
 	if (value == setting.value) return;
 	setting.value = value;
+	disabled = false; // the change is shown
 	const DWORD stored = value;
 	RegSetKeyValueA(HKEY_CURRENT_USER, SETTINGS_REGISTRY_KEY, setting.registryValue, REG_DWORD, &stored, sizeof(stored));
 	apply();
@@ -191,9 +192,8 @@ static void unclip() {
 	if (clips()) setValue(MULTIPLICATION, 100 - settings[ADDITION].value);
 }
 
-static void setComparing(bool enabled) {
-	if (comparing == enabled) return;
-	comparing = enabled;
+static void toggleDisabled() {
+	disabled = !disabled;
 	apply();
 	InvalidateRect(window, NULL, FALSE);
 }
@@ -244,11 +244,11 @@ static void paint(HWND hWnd) {
 			Flyout::drawText(hWnd, dc, text, button, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX, !enabled);
 		};
 		drawButton(layout.unclip(), "Unclip", unclipPressed, clips());
-		drawButton(layout.compare(), "Compare", comparing);
+		drawButton(layout.toggle(), disabled ? "Enable" : "Disable", togglePressed || disabled); // looks pressed while disabled
 		drawButton(layout.reset(), "Reset", resetPressed);
 
 		if (showFocus) {
-			const RECT item = focused == FOCUS_UNCLIP ? layout.unclip() : focused == FOCUS_COMPARE ? layout.compare()
+			const RECT item = focused == FOCUS_UNCLIP ? layout.unclip() : focused == FOCUS_TOGGLE ? layout.toggle()
 				: focused == FOCUS_RESET ? layout.reset() : layout.slider(focused);
 			const double margin = layout.scale(3);
 			fill(item.left - margin, item.top - margin, item.right + margin, item.bottom + margin, layout.scale(BUTTON_RADIUS) + margin,
@@ -290,11 +290,9 @@ static LRESULT CALLBACK WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM l
 		const RECT unclipButton = layout.unclip();
 		unclipPressed = PtInRect(&unclipButton, point) && clips();
 		if (unclipPressed) focused = FOCUS_UNCLIP;
-		const RECT compare = layout.compare();
-		if (PtInRect(&compare, point)) {
-			focused = FOCUS_COMPARE;
-			setComparing(true);
-		}
+		const RECT toggle = layout.toggle();
+		togglePressed = PtInRect(&toggle, point) != FALSE;
+		if (togglePressed) focused = FOCUS_TOGGLE;
 		showFocus = false;
 		InvalidateRect(hWnd, NULL, FALSE);
 		return 0;
@@ -306,18 +304,18 @@ static LRESULT CALLBACK WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM l
 
 	case WM_LBUTTONUP: {
 		const Layout layout = layoutOf(hWnd);
-		const RECT reset = layout.reset(), unclipButton = layout.unclip();
+		const RECT reset = layout.reset(), unclipButton = layout.unclip(), toggle = layout.toggle();
 		const POINT point = { GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam) };
 		if (resetPressed && PtInRect(&reset, point)) resetAll();
 		if (unclipPressed && PtInRect(&unclipButton, point)) unclip();
+		if (togglePressed && PtInRect(&toggle, point)) toggleDisabled();
 		ReleaseCapture(); // ends the drag in WM_CAPTURECHANGED
 		return 0;
 	}
 
 	case WM_CAPTURECHANGED:
 		draggedSlider = -1;
-		resetPressed = unclipPressed = false;
-		setComparing(false);
+		resetPressed = unclipPressed = togglePressed = false;
 		InvalidateRect(hWnd, NULL, FALSE);
 		return 0;
 
@@ -334,13 +332,9 @@ static LRESULT CALLBACK WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM l
 		else if (wParam == VK_SPACE || wParam == VK_RETURN) {
 			if (focused == FOCUS_RESET) resetAll();
 			else if (focused == FOCUS_UNCLIP) unclip();
-			else if (focused == FOCUS_COMPARE) setComparing(true); // until the key is released
+			else if (focused == FOCUS_TOGGLE) toggleDisabled();
 		}
 		InvalidateRect(hWnd, NULL, FALSE);
-		return 0;
-
-	case WM_KEYUP:
-		if (wParam == VK_SPACE || wParam == VK_RETURN) setComparing(false);
 		return 0;
 
 	case WM_ACTIVATE:
