@@ -105,7 +105,7 @@ constexpr int BUTTON_GAP = 8, BUTTON_WIDTH = 96, BUTTON_HEIGHT = 30, BUTTON_RADI
 constexpr int CHECKBOX_SIZE = 20, CHECKBOX_RADIUS = 4, CHECKBOX_GAP = 8, CHECK_SIZE = 12;
 constexpr int CHECKBOX_WIDTH = 155; // the box and its label, which is what can be clicked and gets the focus ring
 constexpr int THUMB_RADIUS = 10, THUMB_DOT_RADIUS = 5, THUMB_DOT_DRAGGED_RADIUS = 7, TRACK_THICKNESS = 4;
-constexpr int PAGE_STEP = 5; // a click beside the thumb or PgUp/PgDn: 0.05, or 500 K
+constexpr int PAGE_STEP = 5; // a click beside the thumb, PgUp/PgDn or Ctrl+Left/Right: 0.05, or 500 K
 
 static HWND window;
 static int draggedSlider = -1;
@@ -357,7 +357,8 @@ static LRESULT CALLBACK WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM l
 		if (wParam == VK_ESCAPE) DestroyWindow(hWnd);
 		else if (wParam == VK_TAB) focused = (focused + (GetKeyState(VK_SHIFT) < 0 ? FOCUS_COUNT - 1 : 1)) % FOCUS_COUNT;
 		else if (focused < SETTING_COUNT && (wParam == VK_LEFT || wParam == VK_RIGHT)) {
-			setValue(focused, settings[focused].value + (wParam == VK_RIGHT ? 1 : -1));
+			const int step = GetKeyState(VK_CONTROL) < 0 ? PAGE_STEP : 1; // Ctrl: big step, like PgUp/PgDn
+			setValue(focused, settings[focused].value + (wParam == VK_RIGHT ? step : -step));
 		}
 		else if (focused < SETTING_COUNT && (wParam == VK_PRIOR || wParam == VK_NEXT)) {
 			setValue(focused, settings[focused].value + (wParam == VK_PRIOR ? PAGE_STEP : -PAGE_STEP));
