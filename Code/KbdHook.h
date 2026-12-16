@@ -31,6 +31,11 @@ struct ModifierState {
 
 	void reset() { *this = {}; }
 
+	// Reads the real state, for when the hook missed events. Caps is set as released, as we may eat it so that Windows doesn't know it's held
+	void resync() {
+		for (BYTE vkCode : keys) update(vkCode, vkCode != VK_CAPITAL && GetAsyncKeyState(vkCode) < 0);
+	}
+
 private:
 	bool* flagFor(DWORD vkCode) {
 		switch (vkCode) {

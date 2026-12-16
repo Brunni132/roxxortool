@@ -195,7 +195,7 @@ static MonitorInfo *getMonitorInfoForName(const char *szDeviceName) {
 			return monitors[i];
 
 	// Avoid overflows
-	if (currentMonitors >= MAX_MONITORS)
+	if (currentMonitors >= MAX_MONITORS_NUM)
 		currentMonitors = 0;
 	// Not found
 	monitors[currentMonitors] = new MonitorInfo();

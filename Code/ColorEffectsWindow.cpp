@@ -23,6 +23,10 @@ static struct Setting {
 enum { ADDITION, MULTIPLICATION, SATURATION, TEMPERATURE, SETTING_COUNT };
 static bool comparing; // While the Compare button is held, the screen is shown unmodified
 
+// Below this brightness of white (in hundredths, multiplication + addition), the settings aren't applied,
+// as the screen would be too dark to see anything, including this window to fix them
+constexpr int MIN_WHITE = 20;
+
 // Tanner Helland's approximation of the color of a black body, from 0 to 255
 static void blackBodyColor(double kelvin, double rgb[3]) {
 	const double t = kelvin / 100;
@@ -49,6 +53,7 @@ static void apply() {
 	}
 
 	auto valueOf = [](int i) { return comparing ? settings[i].neutral : settings[i].value; };
+	if (valueOf(MULTIPLICATION) + valueOf(ADDITION) < MIN_WHITE) return; // the previous effect stays
 
 	// 6500 K changes nothing; the strongest channel stays at 1 so that the color never saturates
 	double factors[3], reference[3];
@@ -86,7 +91,7 @@ static void apply() {
 constexpr int PADDING = 20, WIDTH = 360, LABEL_HEIGHT = 22, SLIDER_HEIGHT = 32;
 constexpr int BUTTON_GAP = 8, BUTTON_WIDTH = 96, BUTTON_HEIGHT = 30, BUTTON_RADIUS = 4;
 constexpr int THUMB_RADIUS = 10, THUMB_DOT_RADIUS = 5, THUMB_DOT_DRAGGED_RADIUS = 7, TRACK_THICKNESS = 4;
-constexpr int PAGE_STEP = 5; // a click beside the thumb: 0.05, or 500 K
+constexpr int PAGE_STEP = 5; // a click beside the thumb or PgUp/PgDn: 0.05, or 500 K
 
 static HWND window;
 static int draggedSlider = -1;
@@ -313,6 +318,9 @@ static LRESULT CALLBACK WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM l
 		else if (focused < SETTING_COUNT && (wParam == VK_LEFT || wParam == VK_RIGHT)) {
 			setValue(focused, settings[focused].value + (wParam == VK_RIGHT ? 1 : -1));
 		}
+		else if (focused < SETTING_COUNT && (wParam == VK_PRIOR || wParam == VK_NEXT)) {
+			setValue(focused, settings[focused].value + (wParam == VK_PRIOR ? PAGE_STEP : -PAGE_STEP));
+		}
 		else if (wParam == VK_SPACE || wParam == VK_RETURN) {
 			if (focused == FOCUS_RESET) resetAll();
 			else if (focused == FOCUS_UNCLIP) unclip();
@@ -356,6 +364,8 @@ void ColorEffectsWindow::init() {
 		if (RegGetValueA(HKEY_CURRENT_USER, SETTINGS_REGISTRY_KEY, setting.registryValue, RRF_RT_REG_DWORD, NULL, &value, &size) == ERROR_SUCCESS)
 			setting.value = std::clamp(int(value), setting.minimum, setting.maximum);
 	}
+
+	// Discard settings that would produce a black screen.
 	apply();
 }
 

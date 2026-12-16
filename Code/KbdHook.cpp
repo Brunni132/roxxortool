@@ -121,6 +121,17 @@ static void saveRegistryBackedVars() {
 #include "KbdHook_legacy.hpp"
 
 static HHOOK g_hHook;
+static HWINEVENTHOOK g_desktopSwitchHook;
+
+#ifndef EVENT_SYSTEM_DESKTOPSWITCH
+#define EVENT_SYSTEM_DESKTOPSWITCH 0x0020 // Windows 8 and later; never sent on Windows 7
+#endif
+
+// Ctrl+Alt+Del and UAC prompts show on the secure desktop, where the hook doesn't see the keys: the modifiers released
+// there would stay pressed for us. Called on the main thread (from its message loop), like the hook.
+static void CALLBACK onDesktopSwitch(HWINEVENTHOOK, DWORD, HWND, LONG, LONG, DWORD, DWORD) {
+	pressed.resync();
+}
 
 // Returns 0 if the key goes on to Windows (as CallNextHookEx), nonzero if it's eaten
 static LRESULT processKey(int nCode, WPARAM wParam, LPARAM lParam) {
@@ -296,19 +307,16 @@ static LRESULT processKey(int nCode, WPARAM wParam, LPARAM lParam) {
 		return 1;
 	}
 
+	// Before the remote desktop check: what was pressed locally (e.g. the Left Ctrl added to Right Alt) must be released,
+	// even if a remote desktop got the focus in the meantime
+	if (!config.altGrMappings.entries.empty() && isUp && altGrTranslator.processKeyUp(nKey)) return 1;
+
 	// From there on, do not execute while in a remote desktop environment
 	if (ForegroundWindow::isRemoteDesktop()) {
 		return CallNextHookEx(NULL, nCode, wParam, lParam);
 	}
 
-	if (!config.altGrMappings.entries.empty()) {
-		if (isDown) {
-			if (altGrTranslator.processKeyDown(nKey, pressed.shift())) return 1;
-		}
-		if (isUp) {
-			if (altGrTranslator.processKeyUp(nKey)) return 1;
-		}
-	}
+	if (!config.altGrMappings.entries.empty() && isDown && altGrTranslator.processKeyDown(nKey, pressed.shift())) return 1;
 
 
 	// External monitor brightness change
@@ -653,6 +661,10 @@ void KbdHook::start() {
 	loadRegistryBackedVars();
 	cancelAllKeys(); // can be useful in case the hook messed up something
 	installHook(g_hHook, WH_KEYBOARD_LL, LowLevelKeyboardProc);
+	if (!g_desktopSwitchHook) {
+		g_desktopSwitchHook = SetWinEventHook(EVENT_SYSTEM_DESKTOPSWITCH, EVENT_SYSTEM_DESKTOPSWITCH,
+			NULL, onDesktopSwitch, 0, 0, WINEVENT_OUTOFCONTEXT);
+	}
 	if (config.brightnessControl)
 		Monitor::init();
 }
@@ -660,5 +672,7 @@ void KbdHook::start() {
 void KbdHook::terminate() {
 	UnhookWindowsHookEx(g_hHook);
 	g_hHook = NULL;
+	if (g_desktopSwitchHook) UnhookWinEvent(g_desktopSwitchHook);
+	g_desktopSwitchHook = NULL;
 	cancelAllKeys();
 }
