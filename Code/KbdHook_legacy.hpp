@@ -125,7 +125,7 @@ int legacy_handleJapaneseKeyboards(bool isDown, bool isUp, KBDLLHOOKSTRUCT* kbd)
 				virtualFnIsDown = false;
 				// Release all keys that were pressed during the time Fn was down
 				for (int i = 0; i < numberof(virtualKeysActive); i++) {
-					if (virtualKeysActive[i]) kbdup(fnRemappings[i][1], 0);
+					if (virtualKeysActive[i]) kbdup(fnRemappings[i][1]);
 					virtualKeysActive[i] = false;
 				}
 			}
@@ -143,12 +143,12 @@ int legacy_handleJapaneseKeyboards(bool isDown, bool isUp, KBDLLHOOKSTRUCT* kbd)
 				int destKey = fnRemappings[foundIndex][1];
 				if (isDown) {
 					virtualKeysActive[foundIndex] = true;
-					kbddown(destKey, 0);
+					kbddown(destKey);
 					return 1;
 				}
 				if (isUp) {
 					virtualKeysActive[foundIndex] = false;
-					kbdup(destKey, 0);
+					kbdup(destKey);
 					return 1;
 				}
 			}

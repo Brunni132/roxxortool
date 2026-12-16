@@ -56,7 +56,7 @@ static bool runProcess(const TCHAR* application, TCHAR* commandLine, bool waitFo
 void Main::editConfigAndRelaunch() {
 	KbdHook::terminate();
 	MouseHook::terminate();
-	StatusWindow::showMessage("RoxxorTool restarts when you close Notepad", 4000);
+	StatusWindow::showMessage("The app will restart after you close the text editor", 4000);
 	TaskManager::RunLater([] {
 		TCHAR editCommand[] = "notepad.exe config.json"; // CreateProcess may modify the command line
 		runProcess(NULL, editCommand, true);

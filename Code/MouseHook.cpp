@@ -10,7 +10,7 @@
 static HHOOK hHook;
 
 static void cancelAltTab() {
-	kbdpress(VK_ESCAPE, 0);
+	kbdpress(VK_ESCAPE);
 	// Avoid running on the same thread because it can cause lock up the OS for a while in case of delays in the processing
 	TaskManager::RunLater([] {
 		MySendInput({

@@ -99,7 +99,7 @@ bool LayoutTranslator::processKeyUp(int kbdVcode) {
 		isRAltDown = false;
 		if (didForcePressLCtrl) {
 			didForcePressLCtrl = false;
-			kbdup(VK_LCONTROL, 0);
+			kbdup(VK_LCONTROL);
 		}
 		return false;
 	}
@@ -118,7 +118,7 @@ bool LayoutTranslator::processKeyDown(int kbdVcode, bool shiftPressed) {
 		isRAltDown = true;
 		if (!KbdHook::modifiers().lCtrl) {
 			didForcePressLCtrl = true;
-			kbddown(VK_LCONTROL, 0);
+			kbddown(VK_LCONTROL);
 		}
 		return false;
 	}

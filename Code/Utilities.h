@@ -11,12 +11,16 @@ WORD lookupScanCode(int vkCode);
 // If scanCode is 0 it is looked up from vkCode
 std::string getKeyName(int vkCode, DWORD scanCode, bool extended);
 
+// Sends all the inputs in one go, so nothing typed by the user can land in between.
+// tagged: marks the inputs as ours, so that our hooks let them through. Untagged keys are processed by the hooks like real ones.
 template<size_t N>
-UINT MySendInput(INPUT(&&inputs)[N]) {
+UINT MySendInput(INPUT(&&inputs)[N], bool tagged = true) {
 	for (auto& input : inputs) {
-		if (input.type == INPUT_MOUSE) input.mi.dwExtraInfo = ROXXOR_KEY_MARKER;
+		if (input.type == INPUT_MOUSE) {
+			if (tagged) input.mi.dwExtraInfo = ROXXOR_KEY_MARKER;
+		}
 		else if (input.type == INPUT_KEYBOARD) {
-			input.ki.dwExtraInfo = ROXXOR_KEY_MARKER;
+			if (tagged) input.ki.dwExtraInfo = ROXXOR_KEY_MARKER;
 			// A scan code of 0 means that it is looked up from the virtual key code (not for Unicode characters)
 			if (input.ki.wScan == 0 && !(input.ki.dwFlags & KEYEVENTF_UNICODE)) {
 				const WORD mapped = lookupScanCode(input.ki.wVk);
@@ -54,9 +58,21 @@ private:
 	mutable char title[128] = "", className[128] = "";
 };
 
+// Shortcuts for MySendInput with a single key. A scan code of 0 means that it is looked up from the virtual key code.
 // Codes: https://www.win.tue.nl/~aeb/linux/kbd/scancodes-1.html or https://www.codeproject.com/Articles/7305/Keyboard-Events-Simulation-using-keybd-event-funct
-void kbddown(int vkCode, BYTE scanCode, int flags = 0);
-void kbdup(int vkCode, BYTE scanCode, int flags = 0);
-void kbdpress(int vkCode, BYTE scanCode, int flags = 0);
+inline void kbddown(int vkCode, BYTE scanCode = 0, int flags = 0) {
+	MySendInput({ { .type = INPUT_KEYBOARD, .ki = { .wVk = WORD(vkCode), .wScan = scanCode, .dwFlags = DWORD(flags) } } });
+}
+
+inline void kbdup(int vkCode, BYTE scanCode = 0, int flags = 0) {
+	MySendInput({ { .type = INPUT_KEYBOARD, .ki = { .wVk = WORD(vkCode), .wScan = scanCode, .dwFlags = DWORD(flags | KEYEVENTF_KEYUP) } } });
+}
+
+inline void kbdpress(int vkCode, BYTE scanCode = 0, int flags = 0) {
+	MySendInput({
+		{ .type = INPUT_KEYBOARD, .ki = { .wVk = WORD(vkCode), .wScan = scanCode, .dwFlags = DWORD(flags) } },
+		{ .type = INPUT_KEYBOARD, .ki = { .wVk = WORD(vkCode), .wScan = scanCode, .dwFlags = DWORD(flags | KEYEVENTF_KEYUP) } }
+	});
+}
 
 extern const TCHAR* extractFileNameFromPath(const TCHAR* fullPath);

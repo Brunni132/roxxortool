@@ -1,7 +1,7 @@
 
 #pragma once
 
-// Flags for ModifierState::exactly (MOD_* is taken by Windows for RegisterHotKey)
+// Flags for ModifierState::matches (MOD_* is taken by Windows for RegisterHotKey)
 namespace Mod {
 	enum : int { Ctrl = 1 << 0, Win = 1 << 1, Shift = 1 << 2, Alt = 1 << 3, Caps = 1 << 4 };
 }
@@ -19,7 +19,7 @@ struct ModifierState {
 	bool alt() const { return lAlt || rAlt; }
 
 	// True if all the `required` modifiers are pressed, and no other except those in `allowed` (Mod:: flags)
-	bool exactly(int required, int allowed = 0) const {
+	bool matches(int required, int allowed = 0) const {
 		const int active = (ctrl() ? Mod::Ctrl : 0) | (win() ? Mod::Win : 0) | (shift() ? Mod::Shift : 0) | (alt() ? Mod::Alt : 0) | (caps ? Mod::Caps : 0);
 		return (active & required) == required && (active & ~(required | allowed)) == 0;
 	}
