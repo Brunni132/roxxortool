@@ -146,7 +146,7 @@ void MouseHook::refresh() {
 }
 
 void MouseHook::start() {
-	if (config.altTabWithMouseButtons /*|| config.startScreenSaverWithInsert*/) {
+	if (config.altTabWithMouseButtons || config.scrollAccelerationEnabled) {
 		installHook(hHook, WH_MOUSE_LL, LowLevelMouseProc_AltTab);
 	}
 }

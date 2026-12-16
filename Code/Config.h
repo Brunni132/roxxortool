@@ -14,6 +14,13 @@ inline std::span<const EnumName<ThemeToggle>> enumNames(ThemeToggle) {
 	return names;
 }
 
+// What Win+E / Win+F open: "no" (left to Windows), "quickaccess" or "userfolder"
+enum class FolderShortcut { No, QuickAccess, UserFolder };
+inline std::span<const EnumName<FolderShortcut>> enumNames(FolderShortcut) {
+	static constexpr EnumName<FolderShortcut> names[] = { { "no", FolderShortcut::No }, { "quickaccess", FolderShortcut::QuickAccess }, { "userfolder", FolderShortcut::UserFolder } };
+	return names;
+}
+
 // AltGr (right Alt) shortcuts (none if empty). In config.json, an object where:
 // - each key is the character typed by the key on your layout ("E", ";", "[", " "...),
 // - each value is either the text to type (uppercased if Shift is held), or for a dead key, an object mapping the next key
@@ -76,9 +83,8 @@ struct Config: public RefClass {
 	// Also bring the context menu when pressing on Right Shift
 	bool rightShiftContextMenu;
 	bool rightShiftContextMenuOpensExtendedMenu;
-	bool winEOpensThisPC;
-	bool winEOpensYourFiles;
-	bool winFOpensYourFiles;
+	FolderShortcut winEOpens;
+	FolderShortcut winFOpens;
 	bool winTSelectsLastTask;
 	// Sends Ctrl+Caps after Win+Space or Left Alt + Left Shift
 	bool selectHiraganaByDefault;

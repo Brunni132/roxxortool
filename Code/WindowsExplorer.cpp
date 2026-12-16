@@ -55,12 +55,7 @@ void WindowsExplorer::showHomeFolderWindow() {
 	ShellExecuteA(NULL, "open", szHomeDirBuf, "", NULL, SW_SHOW);
 }
 
-void WindowsExplorer::showThisPcFolderWindow() {
-	TCHAR szHomeDirBuf[MAX_PATH] = { 0 };
-	HANDLE hToken = 0;
-	OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &hToken);
-	DWORD BufSize = MAX_PATH;
-	GetUserProfileDirectory(hToken, szHomeDirBuf, &BufSize);
-	CloseHandle(hToken);
-	ShellExecuteA(NULL, "open", "file:", "", NULL, SW_SHOW);
+void WindowsExplorer::showQuickAccessWindow() {
+	// Quick Access (named Home on Windows 11)
+	ShellExecuteA(NULL, "open", "shell:::{679f85cb-0220-4080-b29b-5540cc05aab6}", NULL, NULL, SW_SHOW);
 }

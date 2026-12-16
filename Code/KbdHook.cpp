@@ -98,6 +98,11 @@ void preventStartMenu() { // use that when releasing the Win key
 //	kbdup(pressed.lWin ? VK_LWIN : VK_RWIN);
 }
 
+static void openFolderShortcut(FolderShortcut folder) {
+	if (folder == FolderShortcut::QuickAccess) WindowsExplorer::showQuickAccessWindow();
+	else if (folder == FolderShortcut::UserFolder) WindowsExplorer::showHomeFolderWindow();
+}
+
 static void loadRegistryBackedVars() {
 	DWORD size = sizeof(preventNativeKeys);
 	RegGetValueA(HKEY_CURRENT_USER, SETTINGS_REGISTRY_KEY,
@@ -453,21 +458,15 @@ static LRESULT processKey(int nCode, WPARAM wParam, LPARAM lParam) {
 		//}
 	}
 
-	if (config.winEOpensYourFiles && isDown && pressed.matches(Mod::Win) && nKey == 'E') {
+	if (config.winEOpens != FolderShortcut::No && isDown && pressed.matches(Mod::Win) && nKey == 'E') {
 		preventStartMenu();
-		WindowsExplorer::showHomeFolderWindow();
+		openFolderShortcut(config.winEOpens);
 		return 1;
 	}
 
-	if (config.winFOpensYourFiles && isDown && pressed.matches(Mod::Win) && nKey == 'F') {
+	if (config.winFOpens != FolderShortcut::No && isDown && pressed.matches(Mod::Win) && nKey == 'F') {
 		preventStartMenu();
-		WindowsExplorer::showHomeFolderWindow();
-		return 1;
-	}
-
-	if (config.winEOpensThisPC && isDown && pressed.matches(Mod::Win) && nKey == 'E') {
-		preventStartMenu();
-		WindowsExplorer::showThisPcFolderWindow();
+		openFolderShortcut(config.winFOpens);
 		return 1;
 	}
 
