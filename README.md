@@ -53,7 +53,7 @@ This tool focuses on very basic functionality that is usually not covered by oth
 - `menuWithCtrlWinR`: frankly, leave this to true. If you press Ctrl+Win+R, a menu opens with three buttons (use the mouse, or Left/Right and Enter):
 	- Modify configuration: the configuration file will be opened with Notepad so you can freely modify the parameters, and once you close it the utility will be relaunched with the same privileges as it was originally given (that means administrator as well).
 	- Toggle dark/light theme: see `toggleDarkTheme`.
-	- Screen colors: adjust the colors of all screens (multiplication, addition, saturation, temperature), also on HDR screens.
+	- Screen colors: adjust the colors of all screens (black level, addition, multiplication, saturation, temperature; black level moves black while keeping white: above 0 makes dark areas clearer, below 0 darker), also on HDR screens.
 	-> Warning: until the editor (notepad) is closed, the RoxxorTool is inactive (no shortcuts, options etc. work).
 - `iAmAMac`: various useful stuff if you have a Mac, especially portable.
 	- Eats accidental key presses due to poor hardware handling of the Fn key (this bug has been there for years and is still present). For instance, if you press Fn+Right (=End) and you release Fn slightly before you release the right key, an additional Right key press will be registered, putting your cursor not at the end of the line but the beginning of the next one. When typing quickly, this can be a hassle. The same happens with all other keys (Delete vs Backspace, etc.). Your text editing skills should double after having enabled this option.

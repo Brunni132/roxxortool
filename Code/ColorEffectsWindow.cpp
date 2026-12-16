@@ -9,18 +9,19 @@
 #include <algorithm>
 #include <array>
 
-// Addition and multiplication are in hundredths, temperature in hundreds of kelvins
+// Black level, addition, multiplication and saturation are in hundredths, temperature in hundreds of kelvins
 static struct Setting {
 	const char* registryValue;
 	int minimum, maximum, neutral;
 	int value;
 } settings[] = {
+	{ "ColorBlackLevel", -50, 50, 0, 0 },
 	{ "ColorAddition", -50, 50, 0, 0 },
 	{ "ColorMultiplication", 20, 200, 100, 100 },
 	{ "ColorSaturation", 0, 200, 100, 100 },
 	{ "ColorTemperature", 25, 100, 65, 65 },
 };
-enum { ADDITION, MULTIPLICATION, SATURATION, TEMPERATURE, SETTING_COUNT };
+enum { BLACK_LEVEL, ADDITION, MULTIPLICATION, SATURATION, TEMPERATURE, SETTING_COUNT };
 static bool comparing; // While the Compare button is held, the screen is shown unmodified
 
 // Below this brightness of white (in hundredths, multiplication + addition), the settings aren't applied,
@@ -63,7 +64,7 @@ static void apply() {
 	const double strongest = *std::max_element(factors, factors + 3);
 
 	// Each color is a row vector [r g b a 1] multiplied by the matrices, so the last row holds the offsets.
-	// Applied in this order: multiplication, addition, saturation, temperature
+	// Applied in this order: black level, multiplication, addition, saturation, temperature
 	using Matrix = std::array<std::array<double, 5>, 5>;
 	auto identity = [] { Matrix m = {}; for (int i = 0; i < 5; i++) m[i][i] = 1; return m; };
 	auto multiply = [](const Matrix& a, const Matrix& b) {
@@ -73,15 +74,19 @@ static void apply() {
 	};
 	static const double luminance[3] = { 0.2126, 0.7152, 0.0722 }; // Rec. 709 weights of red, green and blue
 	const double saturation = valueOf(SATURATION) / 100.0;
-	Matrix levels = identity(), saturationMatrix = identity(), temperature = identity();
+	// Black level: moves black while white stays where it is. Above 0 lifts the darks (clearer), below 0 crushes them (darker)
+	const double blackLevel = valueOf(BLACK_LEVEL) / 100.0;
+	Matrix blackLevelMatrix = identity(), levels = identity(), saturationMatrix = identity(), temperature = identity();
 	for (int c = 0; c < 3; c++) {
+		blackLevelMatrix[c][c] = 1 - blackLevel;
+		blackLevelMatrix[4][c] = blackLevel;
 		levels[c][c] = valueOf(MULTIPLICATION) / 100.0;
 		levels[4][c] = valueOf(ADDITION) / 100.0;
 		// Mixed with the gray of the same luminance: 0 gives gray, 1 changes nothing
 		for (int to = 0; to < 3; to++) saturationMatrix[c][to] = luminance[c] * (1 - saturation) + (c == to ? saturation : 0);
 		temperature[c][c] = factors[c] / strongest;
 	}
-	const Matrix total = multiply(multiply(levels, saturationMatrix), temperature);
+	const Matrix total = multiply(multiply(multiply(blackLevelMatrix, levels), saturationMatrix), temperature);
 	MAGCOLOREFFECT effect;
 	for (int i = 0; i < 5; i++) for (int j = 0; j < 5; j++) effect.transform[i][j] = float(total[i][j]);
 	magSetFullscreenColorEffect(&effect);
@@ -150,7 +155,8 @@ static Layout layoutOf(HWND hWnd) {
 
 static void describe(int i, char (&text)[64]) {
 	const int value = settings[i].value;
-	if (i == ADDITION) sprintf_s(text, "Addition: %.2f", value / 100.0);
+	if (i == BLACK_LEVEL) sprintf_s(text, "Black level: %.2f", value / 100.0);
+	else if (i == ADDITION) sprintf_s(text, "Addition: %.2f", value / 100.0);
 	else if (i == MULTIPLICATION) sprintf_s(text, "Multiplication: %.2f", value / 100.0);
 	else if (i == SATURATION) sprintf_s(text, "Saturation: %.2f", value / 100.0);
 	else sprintf_s(text, "Temperature: %d K", value * 100);
