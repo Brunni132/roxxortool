@@ -8,12 +8,6 @@ This tool focuses on very basic functionality that is usually not covered by oth
 
 - `closeWindowWithWinQ`: press Win+Q to issue an Alt+F4 (better explained this way ^^), basically closing the active window when allowed by the app. Much more comfortable combination to use, especially after coming back from Mac (note though that this only closes the current window, not the full app, but in most cases it's still closer to Mac's Cmd+Q than Cmd+W).
 - `winHHidesWindow`: press Win+H to minimize the current window. Very practical once you get used to it: just activate a window, do what you need on it, then press Win+H to come back to how you were before, like an alt-tab but without cluttering the desktop (and minimized windows take much less resources since they don't refresh). Note that it's similar to Win+Down but without the "restore size" step if the window was maximized.
-- `scrollAccelerationEnabled`: enables acceleration of the mouse wheel, a bit like on macOS.
-	- `scrollAccelerationBaseValue`: set it at 120 for a standard mouse, or less if you have a finer-grained mouse. The idea is, anything below this delta of scrolling will not be counter for acceleration, which is useful if you want to ignore the touchpad (which has a finer grain).
-	- `scrollAccelerationFactor`: good quality mouse wheel acceleration implementation. Set to a value > 0 (start with 0.5) to enable mouse wheel acceleration. You'll also probably want to set the inertia as described below since this depends on the stiffness of your wheel (if it's "easy" set it to a low value, if it's a gaming mouse you'll want something like 50~70, macOS uses 66 IIRC).
-	- `scrollAccelerationIntertia`: this sets the scroll rate necessary to accelerate the scrolling. The smaller the value, the less you'll see acceleration, and the quicker it will stop once you release it. You can build momentum by scrolling repeatedly with a higher value (> 50).
-	- `scrollAccelerationMaxScrollFactor`: limits the maximum scrolling rate.
-	- `scrollAccelerationSendMultipleMessages`: by default it uses the precise scrolling as offered by Windows, but you may set this to true to simulate an accelerated scroll by multiple simple scroll actions.
 - `altTabWithMouseButtons`: press the forward button on your mouse to open the app selector. Press for longer to do a standard forward command.
 	-> Press Ctrl and the forward mouse button to open the task switcher (Win+Tab) instead. Note that it works with TeamViewer and RustDesk, allowing you to "escape" the input focus to the guest.
 - `toggleDarkTheme`: set to "no" to disable. Set to "yes" and Ctrl+Win+Shift+D toggles between the dark and light theme. Set to "apps" to only toggle theme for apps, not the task bar/start menu/etc. An info popup will confirm the effect.
@@ -23,11 +17,38 @@ This tool focuses on very basic functionality that is usually not covered by oth
 	- If `wmiLogarithmicBrightness` is set to true (and `brightnessControl` active), and the target panel is the internal LCD (i.e. your mouse/active app is on this monitor when you press the shortcut), applies a non linear curve to compensate for the poor driver. With this setting, changing from 10% to 15% will have the same visual effect as changing from 90% to 95%, unlike with the default Bootcamp implementation. As implied, mostly suited to Macs.
 	- Set `allowNegativeBrightness` to true (default) to allow setting brightness until -40%. This further darkens the screen, very useful on screens that still are too bright on minimum setting, but may be dangerous if the roxxortool is killed improperly, because it won't be able to restore the screen, and next time it will take that darkened screen as a standard color profile. A reboot will fix it in this case.
 	- `useDdcCi` can be set to false (true by default) if you find that your external monitor is not stable when sending those commands. In this case, setting the brightness of the internal panel will still work.
+- `altGrMappings`: Right Alt (AltGr) shortcuts, enabling easy access to latin-international characters on top of an English (US) keyboard. Aimed at coders; the default mapping provides French-speakers with the most used accented characters. Useful since the MS KLC is not really supported anymore and doesn't create touch keyboards. Set it to `{}` to disable it. The default does this:
+	- Right Alt + E = é (or É with Shift when pressing E)
+	- Right Alt + C = ç
+	- Right Alt + A = à
+	- Right Alt + U = \` (dead key; then press another key like A to get à, E to get è, etc. or space to insert the \` char)
+	- Right Alt + I = ^ (dead key; A=â, E=ê, I=î, O=ô, U=û, space=^)
+	- Right Alt + O = ¨ (dead key; A=ä, E=ë, I=ï, O=ö, U=ü, space=¨)
+	- Right Alt + P = ´ (dead key; A=á, E=é, I=í, O=ó, U=ú, space=´)
+	- Right Alt + N = ~ (dead key; N=ñ, space=~)
+	- Right Alt + ; (semi-colon) = … (horizontal ellipsis)
+	- Right Alt + [ = French opening guillemet followed with unbreakable space
+	- Right Alt + ] = French closing guillemet preceded with unbreakable space
+	- Right Alt + space = unbreakable space
+	- You may change these shortcuts or define your own. Each key is the character typed by the key (on your layout), and each value is either the text to type (Shift types it in uppercase), or for a dead key, an object mapping the next key to its text, where `" "` is the dead key's own text (also typed before any other key that isn't listed). Invisible characters such as the unbreakable space are written ` `. Example:
+		```json
+		"altGrMappings": {
+			"E": "é",
+			"[": "« ",
+			"U": { "A": "à", "E": "è", " ": "`" }
+		}
+		```
 - `smoothVolumeControl`: modifies the handling of the volume, optionally replacing by a logarithmic scale if `logarithmicVolume` is true.
 	- Uses `volumeIncrementQuantity`: for a single press, uses this value; for a press with Shift, does it 1 unit always.
 	- So if `logarithmicVolume` is true, this means that unlike the linear scale, where a change from 50% to 100% is perceived the same as from 1% to 2% by your ear, a logarithmic scale will prove more handy when quickly adjusting the volume. However, some sound cards (very common in 2026) already translate scalar volume into a logarithmic perception, so you may prefer setting this to false.
 - `winAltMToggleMic`: press Win+Alt+M to toggle the microphone (on and off), practical during a call. The status window will pop up to indicate the current state.
 - `useSoftMediaKeys`: adds special hotkeys for system media keys. Useful on keyboards having no media keys. Ctrl+Win+Home: stop, End: play/pause, PgUp: previous, PgDn: next, F11: vol-, F12: vol+. This is recommended to be left active in all cases as it will provide an alternative if your manufacturer uses nonstandard volume keys, or handles them in a way that cannot be caught (Macs are the only ones I know of currently).
+- `scrollAccelerationEnabled`: enables acceleration of the mouse wheel, a bit like on macOS.
+	- `scrollAccelerationBaseValue`: set it at 120 for a standard mouse, or less if you have a finer-grained mouse. The idea is, anything below this delta of scrolling will not be counter for acceleration, which is useful if you want to ignore the touchpad (which has a finer grain).
+	- `scrollAccelerationFactor`: good quality mouse wheel acceleration implementation. Set to a value > 0 (start with 0.5) to enable mouse wheel acceleration. You'll also probably want to set the inertia as described below since this depends on the stiffness of your wheel (if it's "easy" set it to a low value, if it's a gaming mouse you'll want something like 50~70, macOS uses 66 IIRC).
+	- `scrollAccelerationIntertia`: this sets the scroll rate necessary to accelerate the scrolling. The smaller the value, the less you'll see acceleration, and the quicker it will stop once you release it. You can build momentum by scrolling repeatedly with a higher value (> 50).
+	- `scrollAccelerationMaxScrollFactor`: limits the maximum scrolling rate.
+	- `scrollAccelerationSendMultipleMessages`: by default it uses the precise scrolling as offered by Windows, but you may set this to true to simulate an accelerated scroll by multiple simple scroll actions.
 - `multiDesktopLikeApplicationSwitcher`: use Ctrl+[numpad 0] to [numpad 9] to bring up the last active window of the task of the same number in the superbar. Actually does what the system already provides with Ctrl+Win+[0-9] but few people know how great it is. If the given application is already the active one, will simply cycle between its windows in the opposite order of last activation. With a bit of habit, it can be very useful as an alternative to multi-desktops (and no comment about the fact that Windows 10 introduced them!), if you consider each application as a workspace. You then just have to memorize which app you want to access and press the corresponding number. The last window is usually what you want. Should it not be, just press repeatedly to cycle between windows.
 	-> Uses `noNumPad` (if set to true you may also use Win+[0-9] to perform Ctrl+Win+[0-9], but then you have no alternative to do the basic Win+[0-9] done by the system; I still use that on my laptops as they have no numpad and I find the Win+[0-9] too unpredictable; should I really want to cycle against windows I'll use Win+T -- see `winTSelectsLastTask` -- and move with arrow keys to highlight the task and then press Up to navigate).
 - `reloadConfigWithCtrlWinR`: frankly, leave this to true. If you press Ctrl+Win+R, the configuration file will be opened with Notepad so you can freely modify the parameters, and once you close it the utility will be relaunched with the same privileges as it was originally given (that means administrator as well).
@@ -48,20 +69,6 @@ This tool focuses on very basic functionality that is usually not covered by oth
 - `selectHiraganaDelay`: because there is a delay before the IME gets active once you select Japanese, this tool will add a delay before setting the hiragana input mode. You can set how long in milliseconds (200 is default, but 100 should be good if you have a modern system).
 - `winSSuspendsSystem`: suspends Windows by pressing Win+S.
 - `doNotUseWinSpace`: replaces Win+Space by Alt+Shift, the shortcut from older Windows versions. The advantage of Alt+Shift is that it switches only between the two last languages, where Win+Space goes to the next on the list, which is often unwanted especially since Windows sometimes temporarily adds unrelated languages during updates until a reboot.
-- `internationalUsKeyboardForFrench`: enables easy access to latin-international characters on top of an English (US) keyboard. Aimed at coders, and in its current implementation for French-speakers by providing a couple of shortcuts for mostly used accented characters. Useful since the MS KLC is not really supported anymore and doesn't create touch keyboards. It does this:
-	- Right Alt + E = é (or É with Shift when pressing E)
-	- Right Alt + C = ç
-	- Right Alt + A = à
-	- Right Alt + U = \` (dead key; then press another key like A to get à, E to get è, etc. or space to insert the \` char)
-	- Right Alt + I = ^ (dead key; A=â, E=ê, I=î, O=ô, U=û, space=^)
-	- Right Alt + O = ¨ (dead key; A=ä, E=ë, I=ï, O=ö, U=ü, space=¨)
-	- Right Alt + P = ´ (dead key; A=á, E=é, I=í, O=ó, U=ú, space=´)
-	- Right Alt + N = ~ (dead key; N=ñ, space=~)
-	- Right Alt + ; (semi-colon) = … (horizontal ellipsis)
-	- Right Alt + [ = French opening guillemet followed with unbreakable space
-	- Right Alt + ] = French closing guillemet preceded with unbreakable space
-	- Right Alt + space = unbreakable space
-	- Note that you may create your own layouts or customize it. Look at layoutTranslatorsRegister.
 - `disableCapsLock`: disable the normal operation of Caps Lock.
 	- `capsPageControls`: allows to use Caps as an alternate Fn key. Then, you can use Caps+Up/Down to perform a PageUp / PageDown, and Caps+Left/Right to perform Home and End. Useful for some keyboards with unintuitive layouts, like Dell laptops.
 	- Note: if you press Ctrl+Win+Insert, this toggles the ability to use the real keys. Use this if your laptop has impractically-placed PgUp/PgDn/Home/End keys which you want to disable, so that you may only use Caps+arrows instead.

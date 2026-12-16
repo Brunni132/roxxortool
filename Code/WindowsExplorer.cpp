@@ -30,7 +30,7 @@ void WindowsExplorer::toggleShowHideFolders() {
 		bufferLength = sizeof(intValue);
 		RegQueryValueEx(hKey, "Hidden", 0, &dataType, (LPBYTE)&intValue, &bufferLength);
 
-		// Les fichiers cachés sont actuellement actifs
+		// Les fichiers cachÃ©s sont actuellement actifs
 		if (intValue)
 			intValue = 0;
 		else

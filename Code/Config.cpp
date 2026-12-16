@@ -6,6 +6,131 @@ Config config;
 
 #define DEFINE_PROPERTY(name, default_value) processProperty(context, obj, serializer, name, ""#name, default_value)
 
+// Shows the problem, opens config.json for editing, and restarts the app once the editor is closed
+[[noreturn]] static void reportInvalidValue(const char* propertyName, const string& problem) {
+	const string message = string("Invalid value for ") + propertyName + " in config.json: " + problem
+		+ ".\nThe app will restart after you fix it and close the text editor.";
+	MessageBox(NULL, message.c_str(), "Invalid config file", MB_ICONERROR);
+	Main::editConfigThenRelaunch();
+	exit(EXIT_FAILURE);
+}
+
+// The French shortcuts (written with \u escapes, as this file isn't compiled as UTF-8)
+static const AltGrMapping& defaultAltGrMappings() {
+	static const AltGrMapping mappings = { {
+		{ L'E', L"é" },                  // é
+		{ L'C', L"ç" },                  // ç
+		{ L'A', L"à" },                  // à
+		{ L';', L"…" },                  // …
+		{ L'[', L"« " },            // « followed by an unbreakable space
+		{ L']', L" »" },            // » preceded by an unbreakable space
+		{ L' ', L" " },                  // unbreakable space
+		{ L'U', L"`", { { L'A', L"à" }, { L'E', L"è" }, { L'I', L"ì" }, { L'O', L"ò" }, { L'U', L"ù" }, { L' ', L"`" } } },
+		{ L'I', L"^", { { L'A', L"â" }, { L'E', L"ê" }, { L'I', L"î" }, { L'O', L"ô" }, { L'U', L"û" }, { L' ', L"^" } } },
+		{ L'O', L"¨", { { L'A', L"ä" }, { L'E', L"ë" }, { L'I', L"ï" }, { L'O', L"ö" }, { L'U', L"ü" }, { L' ', L"¨" } } },
+		{ L'P', L"´", { { L'A', L"á" }, { L'E', L"é" }, { L'I', L"í" }, { L'O', L"ó" }, { L'U', L"ú" }, { L' ', L"´" } } },
+		{ L'N', L"~", { { L'N', L"ñ" }, { L' ', L"~" } } },
+	} };
+	return mappings;
+}
+
+static std::wstring fromUtf8(const char* text) {
+	std::wstring result(MultiByteToWideChar(CP_UTF8, 0, text, -1, nullptr, 0), L'\0');
+	MultiByteToWideChar(CP_UTF8, 0, text, -1, result.data(), int(result.size()));
+	result.pop_back(); // terminating null
+	return result;
+}
+
+// As the contents of a JSON string (without the quotes): UTF-8, with invisible characters escaped so that they show in the file
+static string toJsonString(const std::wstring& text) {
+	string result;
+	for (WCHAR c : text) {
+		if (c == L'"' || c == L'\\') result += string("\\") + char(c);
+		else if (c < 0x20 || c == 0xA0 || (c >= 0x2000 && c <= 0x200F) || c == 0x202F) {
+			char escaped[8];
+			sprintf_s(escaped, "\\u%04x", c);
+			result += escaped;
+		}
+		else {
+			char utf8[4];
+			result.append(utf8, WideCharToMultiByte(CP_UTF8, 0, &c, 1, utf8, sizeof(utf8), nullptr, nullptr));
+		}
+	}
+	return result;
+}
+
+static bool parseAltGrKey(const char* text, WCHAR& key, string& error) {
+	const std::wstring wide = fromUtf8(text);
+	if (wide.size() != 1) {
+		error = string("\"") + text + "\" should be a single character (the one typed by the key)";
+		return false;
+	}
+	key = wide[0];
+	return true;
+}
+
+bool AltGrMapping::fromJson(const JsonValue& value, AltGrMapping& result, string& error) {
+	if (value.getTag() != JSON_TAG_OBJECT) {
+		error = "expected an object";
+		return false;
+	}
+	result.entries.clear();
+	for (auto node : value) {
+		Entry entry;
+		if (!parseAltGrKey(node->key, entry.key, error)) return false;
+
+		if (node->value.getTag() == JSON_TAG_STRING) {
+			entry.text = fromUtf8(node->value.toString());
+		}
+		else if (node->value.getTag() == JSON_TAG_OBJECT) {
+			for (auto outcomeNode : node->value) {
+				Outcome outcome;
+				if (!parseAltGrKey(outcomeNode->key, outcome.key, error)) return false;
+				if (outcomeNode->value.getTag() != JSON_TAG_STRING) {
+					error = string("\"") + node->key + "\" > \"" + outcomeNode->key + "\" should be a text";
+					return false;
+				}
+				outcome.text = fromUtf8(outcomeNode->value.toString());
+				if (outcome.key == L' ') entry.text = outcome.text;
+				entry.deadKeyOutcomes.push_back(outcome);
+			}
+			if (entry.deadKeyOutcomes.empty()) {
+				error = string("\"") + node->key + "\" is an empty dead key";
+				return false;
+			}
+		}
+		else {
+			error = string("\"") + node->key + "\" should be a text, or an object for a dead key";
+			return false;
+		}
+		result.entries.push_back(entry);
+	}
+	return true;
+}
+
+JsonWriterNode AltGrMapping::toJson() const {
+	// An empty node isn't written at all, so write {} explicitly to keep the feature disabled
+	if (entries.empty())
+		return JsonWriterNode("{}");
+	JsonWriterNode node;
+	for (const Entry& entry : entries) {
+		const string key = toJsonString(std::wstring(1, entry.key));
+		if (entry.deadKeyOutcomes.empty()) {
+			JsonWriterNode text('"' + toJsonString(entry.text) + '"');
+			node.put(key, text);
+		}
+		else {
+			JsonWriterNode outcomes;
+			for (const Outcome& outcome : entry.deadKeyOutcomes) {
+				JsonWriterNode text('"' + toJsonString(outcome.text) + '"');
+				outcomes.put(toJsonString(std::wstring(1, outcome.key)), text);
+			}
+			node.put(key, outcomes);
+		}
+	}
+	return node;
+}
+
 void Config::process(ProcessContext& context, JsonNode *obj, JsonWriterNode *serializer) {
 	//unsigned short defaultGammaCurve[3 * 256];
 	//memset(defaultGammaCurve, 0, sizeof(defaultGammaCurve));
@@ -49,7 +174,7 @@ void Config::process(ProcessContext& context, JsonNode *obj, JsonWriterNode *ser
 		|| DEFINE_PROPERTY(japaneseMacKeyboard, false)
 		|| DEFINE_PROPERTY(winSSuspendsSystem, false)
 		|| DEFINE_PROPERTY(doNotUseWinSpace, false)
-		|| DEFINE_PROPERTY(internationalUsKeyboardForFrench, false)
+		|| DEFINE_PROPERTY(altGrMappings, defaultAltGrMappings())
 		|| DEFINE_PROPERTY(resetDefaultGammaCurve, false)
 		|| DEFINE_PROPERTY(scrollAccelerationEnabled, false)
 		|| DEFINE_PROPERTY(scrollAccelerationFactor, 0.0f)
@@ -99,11 +224,11 @@ bool Config::processProperty(ProcessContext& context, JsonNode* for_read, JsonWr
 				}
 				expected += string(expected.empty() ? "\"" : ", \"") + entry.name + "\"";
 			}
-			const string message = string("Invalid value for ") + property_name + " in config.json, expected " + expected
-				+ ".\nThe app will restart after you fix it and close the text editor.";
-			MessageBox(NULL, message.c_str(), "Invalid config file", MB_ICONERROR);
-			Main::editConfigThenRelaunch();
-			exit(EXIT_FAILURE);
+			reportInvalidValue(property_name, "expected " + expected);
+		}
+		else if constexpr (requires (const JsonValue& value, T& result, string& error) { T::fromJson(value, result, error); }) {
+			string error;
+			if (!T::fromJson(for_read->value, property, error)) reportInvalidValue(property_name, error);
 		}
 		else if constexpr (std::is_array_v<T>) { // raw arrays (e.g., int property[5])
 			using ElementType = std::remove_extent_t<T>;
@@ -143,6 +268,10 @@ bool Config::processProperty(ProcessContext& context, JsonNode* for_read, JsonWr
 			for (const auto& entry : enumNames(T{}))
 				if (entry.value == property) for_write->put(property_name, entry.name);
 		}
+		else if constexpr (requires { property.toJson(); }) {
+			JsonWriterNode node = property.toJson();
+			for_write->put(property_name, node);
+		}
 		else for_write->put(property_name, property);
 	}
 	return false;
@@ -171,13 +300,16 @@ void Config::readFile() {
 	fread(buffer, 1, buffer_size - 1, fp);
 	fclose(fp);
 	buffer[buffer_size - 1] = 0;
+	// Skip the UTF-8 byte order mark that some editors (e.g. Notepad's "UTF-8 with BOM") put at the start
+	char *json = buffer;
+	if (!strncmp(json, "\xEF\xBB\xBF", 3)) json += 3;
 	char *endptr;
 	JsonValue value;
 	JsonAllocator allocator;
-	JsonParseStatus status = json_parse(buffer, &endptr, &value, allocator);
+	JsonParseStatus status = json_parse(json, &endptr, &value, allocator);
 	if (status != JSON_PARSE_OK) {
 		char error[1024];
-		sprintf_s(error, "Error at %ld, status: %d\n", long(endptr - buffer), status);
+		sprintf_s(error, "Error at %ld, status: %d\n", long(endptr - json), status);
 		context.errors.push_back(error);
 	}
 	else {

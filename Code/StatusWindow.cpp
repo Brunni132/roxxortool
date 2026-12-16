@@ -150,7 +150,7 @@ static HFONT createFont(UINT dpi) {
 }
 
 static void getWideText(WCHAR (&wideText)[numberof(text)]) {
-	MultiByteToWideChar(CP_ACP, 0, text, -1, wideText, numberof(wideText));
+	MultiByteToWideChar(CP_UTF8, 0, text, -1, wideText, numberof(wideText)); // Literals are UTF-8 (/utf-8)
 }
 
 // Width of the window needed to display the current text, in real pixels

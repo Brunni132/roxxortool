@@ -301,13 +301,12 @@ static LRESULT processKey(int nCode, WPARAM wParam, LPARAM lParam) {
 		return 1;
 	}
 
-	if (config.internationalUsKeyboardForFrench) {
-		layoutTranslatorsRegister();
+	if (!config.altGrMappings.entries.empty()) {
 		if (isDown) {
-			if (layoutTranslatorsEnUs.processKeyDown(nKey, pressed.shift())) return 1;
+			if (altGrTranslator.processKeyDown(nKey, pressed.shift())) return 1;
 		}
 		if (isUp) {
-			if (layoutTranslatorsEnUs.processKeyUp(nKey)) return 1;
+			if (altGrTranslator.processKeyUp(nKey)) return 1;
 		}
 	}
 

@@ -1,39 +1,18 @@
 #pragma once
 
+// Types the AltGr (right Alt) shortcuts defined in config.altGrMappings, including dead keys
 struct LayoutTranslator {
-	struct State {
-		struct StateOutcome {
-			WCHAR pressedChar;
-			WCHAR outputCharNormal;
-			WCHAR outputCharWithShift;
-		};
-		WCHAR entryChar;
-		// Note that the outcomes may be empty, in which case the defaultOutcome is chosen directly (the state is not really entered, it exits with the default outcome)
-		vector<StateOutcome> outcomes;
-		WCHAR defaultOutcome;
-		WCHAR defaultOutcomeWithShift;
-
-		State(WCHAR entryChar, WCHAR defaultOutcome, WCHAR defaultOutcomeWithShift, const StateOutcome *outcomes, size_t numOutcomes);
-	};
-
-	vector<State> states;
-
-	LayoutTranslator();
-	void cancelAnyState();
-	bool processKeyDown(int kbdVcode, bool shiftPressed);
-	bool processKeyUp(int kbdVcode);
+	// Both return true if the key must be eaten
+	bool processKeyDown(int vkCode, bool shiftPressed);
+	bool processKeyUp(int vkCode);
 
 private:
-	int stateIndex; // -1 = nones
-	bool isRAltDown;
-	bool didForcePressLCtrl;
+	const AltGrMapping::Entry* pendingDeadKey = nullptr; // waiting for the next key
+	bool isRAltDown = false;
+	bool didForcePressLCtrl = false;
 	vector<int> keysToEatOnPressup;
 
-	// May not effectively enter the state, in case the state has a direct outcome
-	void eatRAlt();
-	void enterState(int stateIndex, bool shiftPressed);
-	void outputChar(WCHAR character);
+	void type(const std::wstring& text, bool uppercase);
 };
 
-extern void layoutTranslatorsRegister();
-extern LayoutTranslator layoutTranslatorsEnUs;
+extern LayoutTranslator altGrTranslator;
