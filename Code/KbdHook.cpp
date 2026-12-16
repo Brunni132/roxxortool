@@ -245,7 +245,7 @@ static LRESULT processKey(int nCode, WPARAM wParam, LPARAM lParam) {
 			// Prevent native keys from working, except with CapsLock (which is when we send our translations)
 			if (preventNativeKeys && !capsIsDown && isDown && (nKey == VK_PRIOR || nKey == VK_NEXT || nKey == VK_HOME || nKey == VK_END)) return 1;
 
-			if (pressed.matches(Mod::Ctrl | Mod::Win) && nKey == VK_INSERT) {
+			if (pressed.matches(Mod::Caps) && nKey == VK_INSERT) {
 				if (wParam == WM_KEYDOWN) {
 					preventNativeKeys = preventNativeKeys == 0 ? 1 : 0;
 					StatusWindow::showMessage(preventNativeKeys ? "PgUp/PgDown/Home/End blocked: use CapsLock + arrows only" : "PgUp/PgDown/Home/End restored", 2000);
