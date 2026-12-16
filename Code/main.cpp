@@ -53,18 +53,20 @@ static bool runProcess(const TCHAR* application, TCHAR* commandLine, bool waitFo
 	return true;
 }
 
+void Main::editConfigThenRelaunch() {
+	TCHAR editCommand[] = "notepad.exe config.json"; // CreateProcess may modify the command line
+	runProcess(NULL, editCommand, true);
+
+	TCHAR exePath[MAX_PATH];
+	GetModuleFileName(NULL, exePath, MAX_PATH);
+	runProcess(exePath, NULL, false); // The new instance kills this one
+}
+
 void Main::editConfigAndRelaunch() {
 	KbdHook::terminate();
 	MouseHook::terminate();
 	StatusWindow::showMessage("The app will restart after you close the text editor", 4000);
-	TaskManager::RunLater([] {
-		TCHAR editCommand[] = "notepad.exe config.json"; // CreateProcess may modify the command line
-		runProcess(NULL, editCommand, true);
-
-		TCHAR exePath[MAX_PATH];
-		GetModuleFileName(NULL, exePath, MAX_PATH);
-		runProcess(exePath, NULL, false); // The new instance kills this one
-	});
+	TaskManager::RunLater(editConfigThenRelaunch);
 }
 
 int APIENTRY WinMain(HINSTANCE hInstance,

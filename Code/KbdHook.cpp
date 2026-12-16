@@ -277,9 +277,9 @@ LRESULT CALLBACK LowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam) {
 	}
 
 	if (nKey == 'D' && isDown && pressed.matches(Mod::Ctrl | Mod::Win | Mod::Shift)
-		&& (config.toggleDarkTheme == "yes" || config.toggleDarkTheme == "apps")) {
+		&& config.toggleDarkTheme != ThemeToggle::No) {
 		// Not from the hook: notifying every app can take a while
-		const bool appsOnly = config.toggleDarkTheme == "apps";
+		const bool appsOnly = config.toggleDarkTheme == ThemeToggle::Apps;
 		TaskManager::RunLater([appsOnly] { Desktop::ToggleDarkTheme(appsOnly); }, 0);
 		return 1;
 	}

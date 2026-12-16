@@ -1,5 +1,6 @@
 #include "Precompiled.h"
 #include "Config.h"
+#include "Main.h"
 
 Config config;
 
@@ -17,7 +18,7 @@ void Config::process(ProcessContext& context, JsonNode *obj, JsonWriterNode *ser
 		|| DEFINE_PROPERTY(logarithmicVolume, true)
 		|| DEFINE_PROPERTY(volumeIncrementQuantity, 1.5f)
 		|| DEFINE_PROPERTY(winAltMToggleMic, true)
-		|| DEFINE_PROPERTY(toggleDarkTheme, std::string("no"))
+		|| DEFINE_PROPERTY(toggleDarkTheme, ThemeToggle::Yes)
 		|| DEFINE_PROPERTY(brightnessControl, true)
 		|| DEFINE_PROPERTY(wmiLogarithmicBrightness, false)
 		|| DEFINE_PROPERTY(useDdcCi, true)
@@ -88,6 +89,22 @@ bool Config::processProperty(ProcessContext& context, JsonNode* for_read, JsonWr
 		else if constexpr (std::is_arithmetic_v<T>) {
 			property = static_cast<T>(for_read->value.toNumber());
 		}
+		else if constexpr (std::is_enum_v<T>) {
+			const char* value = for_read->value.getTag() == JSON_TAG_STRING ? for_read->value.toString() : "";
+			string expected;
+			for (const auto& entry : enumNames(T{})) {
+				if (!strcmp(entry.name, value)) {
+					property = entry.value;
+					return true;
+				}
+				expected += string(expected.empty() ? "\"" : ", \"") + entry.name + "\"";
+			}
+			const string message = string("Invalid value for ") + property_name + " in config.json, expected " + expected
+				+ ".\nThe app will restart after you fix it and close the text editor.";
+			MessageBox(NULL, message.c_str(), "Invalid config file", MB_ICONERROR);
+			Main::editConfigThenRelaunch();
+			exit(EXIT_FAILURE);
+		}
 		else if constexpr (std::is_array_v<T>) { // raw arrays (e.g., int property[5])
 			using ElementType = std::remove_extent_t<T>;
 			constexpr size_t ArraySize = std::extent_v<T>;
@@ -121,6 +138,10 @@ bool Config::processProperty(ProcessContext& context, JsonNode* for_read, JsonWr
 				values.put(valueNode);
 			}
 			for_write->put(property_name, values);
+		}
+		else if constexpr (std::is_enum_v<T>) {
+			for (const auto& entry : enumNames(T{}))
+				if (entry.value == property) for_write->put(property_name, entry.name);
 		}
 		else for_write->put(property_name, property);
 	}

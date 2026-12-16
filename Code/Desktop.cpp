@@ -100,7 +100,7 @@ void Desktop::ToggleDarkTheme(bool appsOnly) {
 	light = !light;
 	RegSetKeyValueA(HKEY_CURRENT_USER, key, "AppsUseLightTheme", REG_DWORD, &light, sizeof(light));
 	if (!appsOnly) RegSetKeyValueA(HKEY_CURRENT_USER, key, "SystemUsesLightTheme", REG_DWORD, &light, sizeof(light));
-	StatusWindow::showMessage(light ? "Light theme" : "Dark theme", 2000);
+	StatusWindow::showMessage(light ? "Toggled light theme" : "Toggled dark theme", 2000);
 	// Tells running apps and the taskbar to refresh
 	SendMessageTimeoutA(HWND_BROADCAST, WM_SETTINGCHANGE, 0, reinterpret_cast<LPARAM>("ImmersiveColorSet"), SMTO_ABORTIFHUNG, 1000, NULL);
 }

@@ -1,8 +1,18 @@
 #pragma once
 
 #include "Ref.h"
+#include <span>
 
 extern char originalExeCommand[1024];
+
+// Enum properties are written as strings in config.json; enumNames lists the accepted ones
+template<typename E> struct EnumName { const char* name; E value; };
+
+enum class ThemeToggle { No = 0, Apps = 1, Yes = 3 };
+inline std::span<const EnumName<ThemeToggle>> enumNames(ThemeToggle) {
+	static constexpr EnumName<ThemeToggle> names[] = { { "no", ThemeToggle::No }, { "apps", ThemeToggle::Apps }, { "yes", ThemeToggle::Yes } };
+	return names;
+}
 
 struct Config: public RefClass {
 	// The right control key becomes the context menu key
@@ -36,7 +46,7 @@ struct Config: public RefClass {
 	float volumeIncrementQuantity;
 	bool winAltMToggleMic;
 	// Ctrl+Win+Shift+D toggles between light and dark: "no", "yes" (apps and Windows/taskbar) or "apps" (apps only)
-	std::string toggleDarkTheme;
+	ThemeToggle toggleDarkTheme;
 	// Ctrl+Win+Home: stop, End: play/pause, PgUp: previous, PgDn: next, Up: vol+, Down: vol-
 	bool useSoftMediaKeys;
 	bool multiDesktopLikeApplicationSwitcher;
