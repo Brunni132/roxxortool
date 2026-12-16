@@ -17,7 +17,7 @@ constexpr int horizontalPadding = 24;
 constexpr int minimumWidth = 200; // keeps short messages from resizing the window at every change
 constexpr int windowHeight = 50;
 constexpr BYTE LIGHT_TINT_OPACITY = 128; // white over the Windows 11 backdrop in light mode
-constexpr BYTE COLOR_TINT_OPACITY = 140; // accent color over the Windows 11 backdrop
+constexpr BYTE COLOR_TINT_OPACITY = 180; // accent color over the Windows 11 backdrop
 constexpr BYTE WIN10_TINT_OPACITY = 204; // Windows 10 gives an untinted blur, so it needs more
 
 static bool alreadyRegistered = false;
