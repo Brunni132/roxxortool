@@ -103,7 +103,7 @@ constexpr int PADDING = 20, ROW_HEIGHT = 36, NAME_WIDTH = 90, SLIDER_WIDTH = 314
 constexpr int WIDTH = PADDING + NAME_WIDTH + COLUMN_GAP + SLIDER_WIDTH + COLUMN_GAP + VALUE_WIDTH + PADDING;
 constexpr int BUTTON_GAP = 8, BUTTON_WIDTH = 96, BUTTON_HEIGHT = 30, BUTTON_RADIUS = 4;
 constexpr int CHECKBOX_SIZE = 20, CHECKBOX_RADIUS = 4, CHECKBOX_GAP = 8, CHECK_SIZE = 12;
-constexpr int CHECKBOX_WIDTH = 120; // the box and its label, which is what can be clicked and gets the focus ring
+constexpr int CHECKBOX_WIDTH = 155; // the box and its label, which is what can be clicked and gets the focus ring
 constexpr int THUMB_RADIUS = 10, THUMB_DOT_RADIUS = 5, THUMB_DOT_DRAGGED_RADIUS = 7, TRACK_THICKNESS = 4;
 constexpr int PAGE_STEP = 5; // a click beside the thumb or PgUp/PgDn: 0.05, or 500 K
 
@@ -279,7 +279,7 @@ static void paint(HWND hWnd) {
 		}
 		RECT label = toggle;
 		label.left = box.right + layout.scale(CHECKBOX_GAP);
-		Flyout::drawText(hWnd, dc, "Temp. disable", label, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+		Flyout::drawText(hWnd, dc, "Disable temporarily", label, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
 		if (showFocus) {
 			const RECT item = focused == FOCUS_UNCLIP ? layout.unclip() : focused == FOCUS_TOGGLE ? layout.toggle()
 				: focused == FOCUS_RESET ? layout.reset() : layout.slider(focused);
