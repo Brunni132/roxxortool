@@ -41,6 +41,15 @@ static BYTE keyFromName(const std::string& name) {
 	return 0;
 }
 
+// The name written for a key (the first one of the tables)
+static std::string nameOfKey(BYTE vkCode) {
+	if ((vkCode >= 'A' && vkCode <= 'Z') || (vkCode >= '0' && vkCode <= '9')) return std::string(1, char(vkCode));
+	if (vkCode >= VK_F1 && vkCode <= VK_F24) return "F" + std::to_string(vkCode - VK_F1 + 1);
+	for (const auto& key : keyNames)
+		if (key.vkCode == vkCode) return key.name;
+	return "?";
+}
+
 Shortcut::Shortcut(const char* text) {
 	std::string error;
 	const bool valid = parse(text, *this, error);
@@ -83,12 +92,7 @@ std::string Shortcut::toString() const {
 	std::string text;
 	for (const auto& modifier : modifierNames)
 		if (modifiers & modifier.flag) text += std::string(modifier.name) + "+";
-
-	if ((vkCode >= 'A' && vkCode <= 'Z') || (vkCode >= '0' && vkCode <= '9')) return text + char(vkCode);
-	if (vkCode >= VK_F1 && vkCode <= VK_F24) return text + "F" + std::to_string(vkCode - VK_F1 + 1);
-	for (const auto& key : keyNames)
-		if (key.vkCode == vkCode) return text + key.name;
-	return text + "?";
+	return text + nameOfKey(vkCode);
 }
 
 bool Shortcut::matches(DWORD vkCode, const ModifierState& pressed) const {
@@ -107,5 +111,52 @@ bool Shortcut::fromJson(const JsonValue& value, Shortcut& result, std::string& e
 }
 
 JsonWriterNode Shortcut::toJson() const {
+	return JsonWriterNode("\"" + toString() + "\"");
+}
+
+// Modifiers as keys. Without a side, Win, Ctrl and Shift are the right ones, and Alt the left one, as the right one is AltGr
+// on many layouts (which adds a Ctrl).
+static const struct { const char* name; BYTE vkCode; } modifierKeyNames[] = {
+	{ "Win", VK_RWIN }, { "Ctrl", VK_RCONTROL }, { "Shift", VK_RSHIFT }, { "Alt", VK_LMENU },
+	{ "LWin", VK_LWIN }, { "RWin", VK_RWIN }, { "LCtrl", VK_LCONTROL }, { "RCtrl", VK_RCONTROL },
+	{ "LShift", VK_LSHIFT }, { "RShift", VK_RSHIFT }, { "LAlt", VK_LMENU }, { "RAlt", VK_RMENU },
+};
+
+Key::Key(const char* text) {
+	std::string error;
+	const bool valid = parse(text, *this, error);
+	assert(valid);
+}
+
+bool Key::parse(const char* text, Key& result, std::string& error) {
+	result = Key();
+	if (!*text) return true;
+
+	std::string name = text;
+	name.erase(0, name.find_first_not_of(' '));
+	name.erase(name.find_last_not_of(' ') + 1);
+	for (const auto& modifier : modifierKeyNames)
+		if (!_stricmp(modifier.name, name.c_str())) result.vkCode = modifier.vkCode;
+	if (!result.vkCode) result.vkCode = keyFromName(name);
+	if (!result.vkCode) error = "unknown key \"" + name + "\" (expected a single key such as \"Win\", \"Ctrl\" or \"F13\")";
+	return result.vkCode != 0;
+}
+
+std::string Key::toString() const {
+	if (!vkCode) return "";
+	for (const auto& modifier : modifierKeyNames)
+		if (modifier.vkCode == vkCode) return modifier.name;
+	return nameOfKey(vkCode);
+}
+
+bool Key::fromJson(const JsonValue& value, Key& result, std::string& error) {
+	if (value.getTag() != JSON_TAG_STRING) {
+		error = "expected a key such as \"Win\", or \"\" for none";
+		return false;
+	}
+	return parse(value.toString(), result, error);
+}
+
+JsonWriterNode Key::toJson() const {
 	return JsonWriterNode("\"" + toString() + "\"");
 }

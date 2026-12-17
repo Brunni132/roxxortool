@@ -74,13 +74,6 @@ void preventStartMenu() { // use that when releasing the Win key
 //	kbdup(pressed.lWin ? VK_LWIN : VK_RWIN);
 }
 
-static void openFolderShortcut(FolderShortcut folder) {
-	TaskManager::RunLater([folder] { // ShellExecute is slow and uses COM, which is refused from within the hook
-		if (folder == FolderShortcut::QuickAccess) WindowsExplorer::showQuickAccessWindow();
-		else if (folder == FolderShortcut::UserFolder) WindowsExplorer::showHomeFolderWindow();
-	});
-}
-
 static void loadRegistryBackedVars() {
 	DWORD size = sizeof(preventNativeKeys);
 	RegGetValueA(HKEY_CURRENT_USER, SETTINGS_REGISTRY_KEY,
@@ -172,7 +165,7 @@ static LRESULT processKey(int nCode, WPARAM wParam, LPARAM lParam) {
 		if (legacy_handleJapaneseKeyboards(isDown, isUp, kbd)) return 1;
 	}
 
-	if (config.disableCopilotKey) {
+	if (config.replaceCopilotKeyWith.vkCode) {
 		static bool eatNextLwin = false, eatNextLshift = false;
 		if (isDown && nKey == VK_F23) { // Copilot key
 			eatNextLwin = eatNextLshift = false;
@@ -180,8 +173,7 @@ static LRESULT processKey(int nCode, WPARAM wParam, LPARAM lParam) {
 			kbdup(VK_LSHIFT);
 
 			eatNextLwin = eatNextLshift = true;
-			// TODO: make this configurable (ex: "replaceCopilotKey": "rwin")
-			kbddown(VK_RWIN);
+			kbddown(config.replaceCopilotKeyWith.vkCode);
 			return 1;
 		}
 		else if (isUp && eatNextLshift && nKey == VK_LSHIFT) {
@@ -193,7 +185,7 @@ static LRESULT processKey(int nCode, WPARAM wParam, LPARAM lParam) {
 			return 1;
 		}
 		else if (isUp && nKey == VK_F23) {
-			kbdup(VK_RWIN); // TODO: see above
+			kbdup(config.replaceCopilotKeyWith.vkCode);
 			// The real Left Win and Shift ups come before this one. If one was missed (e.g. the hook was skipped while
 			// debugging), the flag would eat the next real release of that key, leaving it stuck in Windows even after we quit
 			eatNextLwin = eatNextLshift = false;
@@ -361,14 +353,14 @@ static LRESULT processKey(int nCode, WPARAM wParam, LPARAM lParam) {
 	}
 
 	// Insert -> start screen saver & lock
-	if (config.startScreenSaverWithInsert && isDown && nKey == VK_INSERT && pressed.matches(0)) {
+	if (isDown && config.startScreenSaverWith.matches(nKey, pressed)) {
 		//LockMachineOnNextAction();
 		PostMessage(GetForegroundWindow(), WM_SYSCOMMAND, SC_SCREENSAVE, 0); // Doesn't block the hook
 		return 1;
 	}
 
 	// Ctrl+H -> toggle hide/show hidden folders
-	if (config.toggleHideFolders && isDown && pressed.matches(Mod::Ctrl) && nKey == 'H') {
+	if (isDown && config.toggleHideFoldersWith.matches(nKey, pressed)) {
 		if (WindowsExplorer::isActive()) {
 			WindowsExplorer::toggleShowHideFolders();
 			// Refresh the explorer
@@ -378,22 +370,17 @@ static LRESULT processKey(int nCode, WPARAM wParam, LPARAM lParam) {
 	}
 
 	// Logarithmic volume management
-	if (config.smoothVolumeControl && isDown) {
-		int processed = 0;
+	if (config.captureHardwareVolumeKeys && isDown) {
 		if (nKey == VK_VOLUME_DOWN) {
-			// Molette -
 			TaskManager::RunLater([] { AudioMixer::decrementVolume(config.volumeIncrementQuantity); });
-			processed = VK_VOLUME_DOWN;
+			return 1;
 		}
 		else if (nKey == VK_VOLUME_UP) {
-			// Molette +
 			TaskManager::RunLater([] { AudioMixer::incrementVolume(config.volumeIncrementQuantity); });
-			processed = VK_VOLUME_UP;
+			return 1;
 		}
-
-		// Relâche la touche, il ne faut pas que Windows la prenne
-		if (processed != 0) {
-			kbdup(processed);
+		else if (nKey == VK_VOLUME_MUTE) {
+			TaskManager::RunLater(AudioMixer::toggleMute);
 			return 1;
 		}
 	}
@@ -451,15 +438,16 @@ static LRESULT processKey(int nCode, WPARAM wParam, LPARAM lParam) {
 		//}
 	}
 
-	if (config.winEOpens != FolderShortcut::No && isDown && pressed.matches(Mod::Win) && nKey == 'E') {
+	// ShellExecute is slow and uses COM, which is refused from within the hook
+	if (isDown && config.openQuickAccessWith.matches(nKey, pressed)) {
 		preventStartMenu();
-		openFolderShortcut(config.winEOpens);
+		TaskManager::RunLater(WindowsExplorer::showQuickAccessWindow);
 		return 1;
 	}
 
-	if (config.winFOpens != FolderShortcut::No && isDown && pressed.matches(Mod::Win) && nKey == 'F') {
+	if (isDown && config.openUserFolderWith.matches(nKey, pressed)) {
 		preventStartMenu();
-		openFolderShortcut(config.winFOpens);
+		TaskManager::RunLater(WindowsExplorer::showHomeFolderWindow);
 		return 1;
 	}
 

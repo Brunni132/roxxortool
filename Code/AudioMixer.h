@@ -10,6 +10,8 @@ namespace AudioMixer {
 	extern void setVolume(vol_t newVolume);
 	extern void incrementVolume(float increment);
 	extern void decrementVolume(float increment);
+	// Mutes or unmutes the default output device, and shows the result
+	extern void toggleMute();
 	// Mutes or unmutes the default microphone, without changing its level
 	extern void toggleMicrophone();
 }

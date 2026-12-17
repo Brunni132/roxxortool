@@ -68,6 +68,17 @@ void AudioMixer::decrementVolume(float increment) {
 	setVolume(volume);
 }
 
+void AudioMixer::toggleMute() {
+	if (needsUpdateMixerEachTime)
+		updateWithDefaultEndpoint();
+	if (!g_endpointVolume) return;
+	BOOL wasMuted = FALSE;
+	g_endpointVolume->GetMute(&wasMuted);
+	g_endpointVolume->SetMute(!wasMuted, NULL);
+	if (wasMuted) StatusWindow::showVolume(g_logarithmic, getVolume());
+	else StatusWindow::showMessage("Volume: muted", 2000);
+}
+
 static IAudioEndpointVolume* getDefaultMicrophone(ERole role) {
 	IMMDevice* device = NULL;
 	IAudioEndpointVolume* endpoint = NULL;

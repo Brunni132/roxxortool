@@ -17,12 +17,6 @@ inline std::span<const EnumName<ThemeToggle>> enumNames(ThemeToggle) {
 	return names;
 }
 
-enum class FolderShortcut { No, QuickAccess, UserFolder };
-inline std::span<const EnumName<FolderShortcut>> enumNames(FolderShortcut) {
-	static constexpr EnumName<FolderShortcut> names[] = { { "no", FolderShortcut::No }, { "quickaccess", FolderShortcut::QuickAccess }, { "userfolder", FolderShortcut::UserFolder } };
-	return names;
-}
-
 enum class CapsLockMode { No, Notify, Disable, Media }; // Media: like Notify, and Caps Lock on switches to media keys
 inline std::span<const EnumName<CapsLockMode>> enumNames(CapsLockMode) {
 	static constexpr EnumName<CapsLockMode> names[] = { { "no", CapsLockMode::No }, { "notify", CapsLockMode::Notify }, { "disable", CapsLockMode::Disable }, { "media", CapsLockMode::Media } };
@@ -50,8 +44,8 @@ struct Config: public RefClass {
 	bool useDdcCi;
 	// Set that to true on a Mac, it will use a logarithmic scale ofr the brightness setting.
 	bool wmiLogarithmicBrightness;
-	// Enables smoother, volume control (necessary if the keyboard has volume control), optionally logarithmic if logarithmicVolume is true
-	bool smoothVolumeControl;
+	// The volume keys are handled by us: steps of volumeIncrementQuantity, optionally logarithmic if logarithmicVolume is true
+	bool captureHardwareVolumeKeys;
 	bool logarithmicVolume;
 	// For a single press, uses this value; for a press with Shift, does it 1 unit always.
 	float volumeIncrementQuantity;
@@ -70,8 +64,8 @@ struct Config: public RefClass {
 	// Also bring the context menu when pressing on Right Shift
 	bool rightShiftContextMenu;
 	bool rightShiftContextMenuOpensExtendedMenu;
-	FolderShortcut winEOpens;
-	FolderShortcut winFOpens;
+	Shortcut openQuickAccessWith;
+	Shortcut openUserFolderWith;
 	bool selectLastTaskWithWinT;
 	// Sends Ctrl+Caps after Win+Space or Left Alt + Left Shift
 	bool selectHiraganaByDefault;
@@ -80,9 +74,9 @@ struct Config: public RefClass {
 	bool altGrMappingsEnabled;
 	AltGrMapping altGrMappings; // kept even when disabled, as an example
 	// Toggle hidden folder view in explorer by pressing Ctrl+H
-	bool toggleHideFolders;
+	Shortcut toggleHideFoldersWith;
 	// Start screensaver using Insert key
-	bool startScreenSaverWithInsert;
+	Shortcut startScreenSaverWith;
 	bool altGraveToStickyAltTab;
 	CapsLockMode capsLock;
 	bool capsPageControls;
@@ -90,7 +84,7 @@ struct Config: public RefClass {
 	bool capsDesktopSwitcher;
 	// The Start menu only opens with this shortcut (e.g. "Win+Space"), not with a Win tap anymore
 	Shortcut replaceStartMenuWith;
-	bool disableCopilotKey; // left win + left shift + F23
+	Key replaceCopilotKeyWith; // the Copilot key sends left Win + left Shift + F23
 	Shortcut focusTaskbarWith;
 
 	bool japaneseMacBookPro;
