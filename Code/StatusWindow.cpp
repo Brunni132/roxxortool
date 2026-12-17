@@ -292,7 +292,7 @@ static ATOM MyRegisterClass(HINSTANCE hInstance)
 
 // Needs the text variable to be set to the message text to show
 // If the text is an empty string, the window is hidden if active / nothing is shown
-static void showMessageInternal(int delayMs, bool coverMonitor = false) {
+static void showMessageInternal(int delayMs) {
 	const bool isEmptyMessage = !text[0];
 
 	if (g_hWnd) {
@@ -327,8 +327,8 @@ static void showMessageInternal(int delayMs, bool coverMonitor = false) {
 
 	if (g_hWnd) {
 		const UINT dpi = getDpi(g_hWnd);
-		const int realWidth = coverMonitor ? monitor.right - monitor.left : measureWindowWidth(g_hWnd, dpi);
-		const int realHeight = coverMonitor ? monitor.bottom - monitor.top : MulDiv(windowHeight, dpi, USER_DEFAULT_SCREEN_DPI);
+		const int realWidth = measureWindowWidth(g_hWnd, dpi);
+		const int realHeight = MulDiv(windowHeight, dpi, USER_DEFAULT_SCREEN_DPI);
 		SetWindowPos(g_hWnd, HWND_TOPMOST,
 			(monitor.right + monitor.left - realWidth) / 2,
 			(monitor.bottom + monitor.top - realHeight) / 2,
@@ -349,7 +349,6 @@ static void showMessageInternal(int delayMs, bool coverMonitor = false) {
 struct Request {
 	std::string message;
 	int delayMs;
-	bool coverMonitor;
 };
 
 static DWORD WINAPI uiThread(LPVOID queueReadyEvent) {
@@ -361,7 +360,7 @@ static DWORD WINAPI uiThread(LPVOID queueReadyEvent) {
 		if (!msg.hwnd && msg.message == WM_APP) {
 			const std::unique_ptr<Request> request(reinterpret_cast<Request*>(msg.lParam));
 			strcpy_s(text, request->message.c_str());
-			showMessageInternal(request->delayMs, request->coverMonitor);
+			showMessageInternal(request->delayMs);
 		}
 		else DispatchMessage(&msg);
 	}
@@ -378,9 +377,9 @@ static DWORD startUiThread() {
 }
 
 // Can be called from any thread
-static void post(const char* message, int delayMs, bool coverMonitor = false) {
+static void post(const char* message, int delayMs) {
 	static const DWORD uiThreadId = startUiThread();
-	auto request = std::make_unique<Request>(Request{ message, delayMs, coverMonitor });
+	auto request = std::make_unique<Request>(Request{ message, delayMs });
 	if (PostThreadMessage(uiThreadId, WM_APP, 0, reinterpret_cast<LPARAM>(request.get()))) request.release();
 }
 
@@ -406,7 +405,7 @@ void StatusWindow::showVolume(bool logarithmic, double volumeLevel) {
 }
 
 void StatusWindow::ShowBlocked() {
-	post("CapsLock set; ignoring keystroke", 2000, true);
+	post("CapsLock on; ignoring keystroke", 1000);
 }
 
 void StatusWindow::showCapsLock(bool enabled) {

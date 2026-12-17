@@ -319,8 +319,19 @@ static LRESULT processKey(int nCode, WPARAM wParam, LPARAM lParam) {
 	if (!config.altGrMappings.entries.empty() && isDown && altGrTranslator.processKeyDown(nKey, pressed.shift())) return 1;
 
 
+	// capsLock "media": while Caps Lock is on, Space and F5-F12 work as media keys without Ctrl+Win, and letters are blocked
+	const bool mediaMode = config.capsLock == CapsLockMode::Media && (GetKeyState(VK_CAPITAL) & 1) && pressed.matches(0, Mod::Shift);
+	if (mediaMode && nKey == VK_SPACE) {
+		if (isDown) kbdpress(VK_MEDIA_PLAY_PAUSE);
+		return 1;
+	}
+	if (mediaMode && nKey >= 'A' && nKey <= 'Z') {
+		if (isDown) StatusWindow::ShowBlocked(); // reminds that the mode is on
+		return 1;
+	}
+
 	// External monitor brightness change
-	if (config.brightnessControl && pressed.matches(Mod::Ctrl | Mod::Win, Mod::Shift)) {
+	if (config.brightnessControl && (pressed.matches(Mod::Ctrl | Mod::Win, Mod::Shift) || mediaMode)) {
 		if (nKey == VK_F9) {
 			if (isDown) {
 				int qty = pressed.shift() ? 1 : config.brightnessIncrementQuantity;
@@ -337,7 +348,7 @@ static LRESULT processKey(int nCode, WPARAM wParam, LPARAM lParam) {
 		}
 	}
 
-	if (config.useSoftMediaKeys && pressed.matches(Mod::Ctrl | Mod::Win, Mod::Shift)) {
+	if ((config.useSoftMediaKeys && pressed.matches(Mod::Ctrl | Mod::Win, Mod::Shift)) || mediaMode) {
 		if (nKey == VK_F5) {
 			if (isDown) kbdpress(VK_MEDIA_STOP);
 			return 1;
@@ -636,12 +647,14 @@ LRESULT CALLBACK LowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam) {
 
 	// Any Caps Lock press that reaches Windows toggles it, whether it's a real one or one we sent
 	const KBDLLHOOKSTRUCT* kbd = (const KBDLLHOOKSTRUCT*)lParam;
-	if (config.capsLock == CapsLockMode::Notify && nCode == HC_ACTION && kbd->vkCode == VK_CAPITAL && result == 0) {
+	if ((config.capsLock == CapsLockMode::Notify || config.capsLock == CapsLockMode::Media) && nCode == HC_ACTION && kbd->vkCode == VK_CAPITAL && result == 0) {
 		static bool capsIsDown = false;
 		const bool isDown = wParam == WM_KEYDOWN || wParam == WM_SYSKEYDOWN;
 		if (isDown && !capsIsDown) { // Not on auto-repeat
 			// Windows hasn't applied the toggle yet, so the new state is the opposite of the current one
-			StatusWindow::showCapsLock(!(GetKeyState(VK_CAPITAL) & 1));
+			const bool enabled = !(GetKeyState(VK_CAPITAL) & 1);
+			if (config.capsLock == CapsLockMode::Media) StatusWindow::showMessage(enabled ? "Media keys mode on" : "Media keys mode off", 1000);
+			else StatusWindow::showCapsLock(enabled);
 		}
 		capsIsDown = isDown;
 	}

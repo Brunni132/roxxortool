@@ -20,9 +20,9 @@ inline std::span<const EnumName<FolderShortcut>> enumNames(FolderShortcut) {
 	return names;
 }
 
-enum class CapsLockMode { No, Notify, Disable };
+enum class CapsLockMode { No, Notify, Disable, Media }; // Media: like Notify, and Caps Lock on switches to media keys
 inline std::span<const EnumName<CapsLockMode>> enumNames(CapsLockMode) {
-	static constexpr EnumName<CapsLockMode> names[] = { { "no", CapsLockMode::No }, { "notify", CapsLockMode::Notify }, { "disable", CapsLockMode::Disable } };
+	static constexpr EnumName<CapsLockMode> names[] = { { "no", CapsLockMode::No }, { "notify", CapsLockMode::Notify }, { "disable", CapsLockMode::Disable }, { "media", CapsLockMode::Media } };
 	return names;
 }
 
