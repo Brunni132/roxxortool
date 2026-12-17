@@ -61,9 +61,9 @@ struct Config: public RefClass {
 	// Mac specifics
 	// Eat accidental left/right presses after home/end on Mac
 	bool iAmAMac;
-	// Also bring the context menu when pressing on Right Shift
-	bool rightShiftContextMenu;
-	bool rightShiftContextMenuOpensExtendedMenu;
+	// A tap on this key (e.g. "RShift") opens the context menu
+	Key contextMenuWith;
+	bool contextMenuOpensExtendedMenu;
 	Shortcut openQuickAccessWith;
 	Shortcut openUserFolderWith;
 	bool selectLastTaskWithWinT;

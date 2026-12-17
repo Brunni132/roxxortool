@@ -200,11 +200,11 @@ static LRESULT processKey(int nCode, WPARAM wParam, LPARAM lParam) {
 	}
 
 	// Injected keys (e.g. from Chrome Remote Desktop) are ignored: the machine they come from already handles right Shift
-	if (config.rightShiftContextMenu && !(kbd->flags & LLKHF_INJECTED)) {
+	if (config.contextMenuWith.vkCode && !(kbd->flags & LLKHF_INJECTED)) {
 		static bool rShiftIsDown = false, pressedAnotherKeySince = false;
 		static DWORD pressTime = 0;
 		// A tap on right Shift (no other key, short enough) opens the context menu
-		if (nKey == VK_RSHIFT) {
+		if (nKey == config.contextMenuWith.vkCode) {
 			if (isDownWithoutAlt) {
 				if (!rShiftIsDown) { // Not on auto-repeat
 					pressedAnotherKeySince = false;
@@ -216,7 +216,7 @@ static LRESULT processKey(int nCode, WPARAM wParam, LPARAM lParam) {
 				rShiftIsDown = false;
 				if (!pressedAnotherKeySince && kbd->time - pressTime < TAP_MAX_DURATION_MS) {
 					TaskManager::RunLater([] {
-						bool needsLeftShift = config.rightShiftContextMenuOpensExtendedMenu && !pressed.lShift;
+						bool needsLeftShift = config.contextMenuOpensExtendedMenu && !pressed.lShift;
 						if (needsLeftShift) kbddown(VK_LSHIFT);
 						kbdpress(VK_APPS);
 						if (needsLeftShift) kbdup(VK_LSHIFT);
@@ -229,7 +229,7 @@ static LRESULT processKey(int nCode, WPARAM wParam, LPARAM lParam) {
 	}
 
 	// CapsLock used as a modifier. It is always eaten, and replayed on release (unless capsLock is "disable") only if it was
-	// a tap: no other key pressed in the meantime and, unless capsLock is "no", released quickly enough, like rightShiftContextMenu
+	// a tap: no other key pressed in the meantime and, unless capsLock is "no", released quickly enough, like contextMenuWith
 	if (config.capsPageControls || config.capsDesktopSwitcher) {
 		static bool capsIsDown = false, pressedAnotherKeySince = false;
 		static DWORD capsPressTime = 0;
