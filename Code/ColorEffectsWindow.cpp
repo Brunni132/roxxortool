@@ -54,6 +54,7 @@ static void apply() {
 	}
 
 	// Loaded at runtime: the Magnification API doesn't have this before Windows 8
+	if (!initialized) printf("Using magnification API\n");
 	static const HMODULE dll = LoadLibraryA("Magnification.dll");
 	if (!dll) return;
 	static const auto magInitialize = reinterpret_cast<BOOL(WINAPI*)()>(GetProcAddress(dll, "MagInitialize"));
