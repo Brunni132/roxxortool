@@ -15,43 +15,50 @@ static string float_to_string(float value) {
 	return transformed.substr(0, lastNonZeroChar + 1);
 }
 
+// The value for the key, added at the end if the key isn't there yet
+JsonWriterNode& JsonWriterNode::entry(const string& key) {
+	for (auto& item : dico)
+		if (item.first == key) return item.second;
+	return dico.emplace_back(key, JsonWriterNode()).second;
+}
+
 JsonWriterNode& JsonWriterNode::put(string key, JsonWriterNode& node) {
-	dico[key] = node;
+	entry(key) = node;
 	return *this;
 }
 
 JsonWriterNode& JsonWriterNode::put(string key, string value) {
-	dico[key] = JsonWriterNode('"' + value + '"');
+	entry(key) = JsonWriterNode('"' + value + '"');
 	return *this;
 }
 
 JsonWriterNode& JsonWriterNode::put(string key, const char *value) {
-	dico[key] = JsonWriterNode('"' + string(value) + '"');
+	entry(key) = JsonWriterNode('"' + string(value) + '"');
 	return *this;
 }
 
 JsonWriterNode& JsonWriterNode::put(string key, unsigned value) {
-	dico[key] = JsonWriterNode(to_string(value));
+	entry(key) = JsonWriterNode(to_string(value));
 	return *this;
 }
 
 JsonWriterNode& JsonWriterNode::put(string key, int value) {
-	dico[key] = JsonWriterNode(to_string(value));
+	entry(key) = JsonWriterNode(to_string(value));
 	return *this;
 }
 
 JsonWriterNode& JsonWriterNode::put(string key, long value) {
-	dico[key] = JsonWriterNode(to_string(value));
+	entry(key) = JsonWriterNode(to_string(value));
 	return *this;
 }
 
 JsonWriterNode& JsonWriterNode::put(string key, float value) {
-	dico[key] = JsonWriterNode(float_to_string(value));
+	entry(key) = JsonWriterNode(float_to_string(value));
 	return *this;
 }
 
 JsonWriterNode& JsonWriterNode::put(string key, bool value) {
-	dico[key] = JsonWriterNode(value ? "true" : "false");
+	entry(key) = JsonWriterNode(value ? "true" : "false");
 	return *this;
 }
 
@@ -61,7 +68,7 @@ JsonWriterNode & JsonWriterNode::put(string key, const float *values, unsigned c
 		JsonWriterNode node(float_to_string(values[i]));
 		results.put(node);
 	}
-	dico[key] = results;
+	entry(key) = results;
 	return *this;
 }
 
@@ -71,7 +78,7 @@ JsonWriterNode & JsonWriterNode::put(string key, const unsigned short *values, u
 		JsonWriterNode node(to_string(values[i]));
 		results.put(node);
 	}
-	dico[key] = results;
+	entry(key) = results;
 	return *this;
 }
 

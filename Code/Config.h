@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Ref.h"
+#include <map>
 #include <span>
 
 extern char originalExeCommand[1024];
@@ -69,15 +70,15 @@ struct Config: public RefClass {
 	bool logarithmicVolume;
 	// For a single press, uses this value; for a press with Shift, does it 1 unit always.
 	float volumeIncrementQuantity;
-	bool winAltMToggleMic;
+	bool toggleMicWithWinAltM;
 	// What the "Toggle dark/light theme" button of the Ctrl+Win+R menu affects: "both" (apps and Windows/taskbar) or "appsonly"
 	ThemeToggle toggleDarkTheme;
 	// Ctrl+Win+Home: stop, End: play/pause, PgUp: previous, PgDn: next, F5: stop, F6: previous track, F7: next track, F8: play/pause, F11/F12 for volume down/up.
 	bool useSoftMediaKeys;
-	bool multiDesktopLikeApplicationSwitcher;
+	bool switchAppsWithCtrlNumpad;
 	// Uses LWin+[0-9] instead of Ctrl+[num0-num9] to switch tasks
 	bool noNumPad;
-	bool menuWithCtrlWinR;
+	bool settingsMenuWithCtrlWinR;
 	// Mac specifics
 	// Eat accidental left/right presses after home/end on Mac
 	bool iAmAMac;
@@ -86,13 +87,14 @@ struct Config: public RefClass {
 	bool rightShiftContextMenuOpensExtendedMenu;
 	FolderShortcut winEOpens;
 	FolderShortcut winFOpens;
-	bool winTSelectsLastTask;
+	bool selectLastTaskWithWinT;
 	// Sends Ctrl+Caps after Win+Space or Left Alt + Left Shift
 	bool selectHiraganaByDefault;
 	int selectHiraganaDelay;
-	bool winSSuspendsSystem;
+	bool suspendSystemWithWinS;
 	bool doNotUseWinSpace;
-	AltGrMapping altGrMappings;
+	bool altGrMappingsEnabled;
+	AltGrMapping altGrMappings; // kept even when disabled, as an example
 	// Toggle hidden folder view in explorer by pressing Ctrl+H
 	bool toggleHideFolders;
 	// Start screensaver using Insert key
@@ -106,7 +108,7 @@ struct Config: public RefClass {
 	int disableWinKey;
 	bool disableCopilotKey; // left win + left shift + F23
 	int alternateWinKey;
-	bool winEscToFocusTaskbar;
+	bool focusTaskbarWithWinEsc;
 
 	bool japaneseMacBookPro;
 	bool japaneseMacKeyboard;

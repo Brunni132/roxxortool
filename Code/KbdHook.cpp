@@ -85,7 +85,7 @@ static UINT getCurrentLayout() {
 template<size_t Size>
 static void listToString(char dest[Size], std::vector<std::string> strings) {
 	strcpy_s(dest, Size, "[");
-	for (int i = 0; i < strings.size(); i++) {
+	for (size_t i = 0; i < strings.size(); i++) {
 		if (i > 0) strcat_s(dest, Size, ", ");
 		strcat_s(dest, Size, strings[i].c_str());
 	}
@@ -213,7 +213,7 @@ static LRESULT processKey(int nCode, WPARAM wParam, LPARAM lParam) {
 		}
 	}
 
-	if (config.winEscToFocusTaskbar && isDown && pressed.win() && nKey == VK_ESCAPE) {
+	if (config.focusTaskbarWithWinEsc && isDown && pressed.win() && nKey == VK_ESCAPE) {
 		kbdpress(VK_ESCAPE);
 		TaskManager::RunLaterOnSameThread([] { Desktop::FocusTaskBar(); });
 		return 1;
@@ -315,21 +315,21 @@ static LRESULT processKey(int nCode, WPARAM wParam, LPARAM lParam) {
 		if (nKey == VK_CAPITAL) return 1;
 	}
 
-	if (config.winAltMToggleMic && isDown && nKey == 'M' && pressed.matches(Mod::Win | Mod::Alt, Mod::Ctrl)) {
+	if (config.toggleMicWithWinAltM && isDown && nKey == 'M' && pressed.matches(Mod::Win | Mod::Alt, Mod::Ctrl)) {
 		TaskManager::RunLater(AudioMixer::toggleMicrophone);
 		return 1;
 	}
 
 	// Before the remote desktop check: the Left Ctrl added to Right Alt must be released, even if a remote desktop got
 	// the focus in the meantime
-	if (!config.altGrMappings.entries.empty() && isUp && altGrTranslator.processKeyUp(nKey)) return 1;
+	if (config.altGrMappingsEnabled && !config.altGrMappings.entries.empty() && isUp && altGrTranslator.processKeyUp(nKey)) return 1;
 
 	// From there on, do not execute while in a remote desktop environment
 	if (ForegroundWindow::isRemoteDesktop()) {
 		return CallNextHookEx(NULL, nCode, wParam, lParam);
 	}
 
-	if (!config.altGrMappings.entries.empty() && isDown && altGrTranslator.processKeyDown(nKey, pressed.shift())) return 1;
+	if (config.altGrMappingsEnabled && !config.altGrMappings.entries.empty() && isDown && altGrTranslator.processKeyDown(nKey, pressed.shift())) return 1;
 
 
 	// capsLock "media": while Caps Lock is on, Space and F5-F12 work as media keys without Ctrl+Win, and letters are blocked
@@ -408,7 +408,7 @@ static LRESULT processKey(int nCode, WPARAM wParam, LPARAM lParam) {
 	}
 
 	// Reexecute ourselves on Ctrl+Win+R
-	if (config.menuWithCtrlWinR && isDown && pressed.matches(Mod::Ctrl | Mod::Win) && nKey == 'R') {
+	if (config.settingsMenuWithCtrlWinR && isDown && pressed.matches(Mod::Ctrl | Mod::Win) && nKey == 'R') {
 #ifdef _DEBUG
 		const WindowAttributes window(GetForegroundWindow());
 		printf("Current wnd class: %s, title: %s%s\n", window.getClassName(), window.getTitle(), ForegroundWindow::isRemoteDesktop() ? " (Remote Desktop)" : "");
@@ -418,7 +418,7 @@ static LRESULT processKey(int nCode, WPARAM wParam, LPARAM lParam) {
 		return 1;
 	}
 
-	//if (config.menuWithCtrlWinR && isDown && pressed.matches(Mod::Ctrl | Mod::Win) && nKey == 'D') {
+	//if (config.settingsMenuWithCtrlWinR && isDown && pressed.matches(Mod::Ctrl | Mod::Win) && nKey == 'D') {
 	//	legacy_showStatusInfo();
 	//	return 1;
 	//}
@@ -441,7 +441,7 @@ static LRESULT processKey(int nCode, WPARAM wParam, LPARAM lParam) {
 		}
 	}
 
-	if (config.winTSelectsLastTask) {
+	if (config.selectLastTaskWithWinT) {
 		if (pressed.matches(Mod::Win) && isDown && nKey == 'T') {
 			//auto pressedKey = pressed.lWin ? VK_LWIN : VK_RWIN;
 			// Let the normal Win+T operate, and later, move the cursor
@@ -513,7 +513,7 @@ static LRESULT processKey(int nCode, WPARAM wParam, LPARAM lParam) {
 		return 1;
 	}
 
-	if (config.winSSuspendsSystem && isDown && pressed.matches(Mod::Win) && nKey == 'S') {
+	if (config.suspendSystemWithWinS && isDown && pressed.matches(Mod::Win) && nKey == 'S') {
 		// Not from the hook: it only returns after resume, and Windows can drop a hook that takes too long
 		TaskManager::RunLater([] { SetSuspendState(false, false, false); });
 		return 1;
@@ -555,7 +555,7 @@ static LRESULT processKey(int nCode, WPARAM wParam, LPARAM lParam) {
 	// LWin+[0-9] -> Ctrl+Win+[0-9]
 	if (config.noNumPad && !pressed.rCtrl) {
 		if (pressed.lWin && nKey >= '0' && nKey <= '9' && isDownWithoutAlt) {
-			if (!pressed.shift() && !pressed.ctrl() && config.multiDesktopLikeApplicationSwitcher) {
+			if (!pressed.shift() && !pressed.ctrl() && config.switchAppsWithCtrlNumpad) {
 				kbddown(VK_RCONTROL);
 				kbdpress(nKey); // the real release of the digit is eaten, as its press was
 				kbdup(VK_RCONTROL);
@@ -619,7 +619,7 @@ static LRESULT processKey(int nCode, WPARAM wParam, LPARAM lParam) {
 	//	}
 	//}
 
-	if (nKey >= VK_NUMPAD0 && nKey <= VK_NUMPAD9 && config.multiDesktopLikeApplicationSwitcher) {
+	if (nKey >= VK_NUMPAD0 && nKey <= VK_NUMPAD9 && config.switchAppsWithCtrlNumpad) {
 		if (isDownWithoutAlt && pressed.ctrl()) {
 			int taskId = nKey - VK_NUMPAD0 + '0';
 			bool needsWin = !pressed.win();

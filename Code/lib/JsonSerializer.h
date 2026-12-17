@@ -1,16 +1,14 @@
 #pragma once
 #include <vector>
-#include <map>
 #include <string>
 #include "Ref.h"
 using std::string;
-using std::map;
 using std::vector;
 
 struct JsonWriterNode: public RefClass {
 	bool isValue, isArray;
 	string contents;
-	map<string, JsonWriterNode> dico;
+	vector<std::pair<string, JsonWriterNode>> dico; // in the order the keys were first put
 	vector<JsonWriterNode> array;
 
 	JsonWriterNode& operator = (const JsonWriterNode &node) {
@@ -38,6 +36,9 @@ struct JsonWriterNode: public RefClass {
 	JsonWriterNode &put(string key, const unsigned short *values, unsigned count);
 	JsonWriterNode &put(string key, bool value);
 	JsonWriterNode &put(JsonWriterNode &node);
+
+private:
+	JsonWriterNode &entry(const string &key);
 };
 
 JsonWriterNode& node();
