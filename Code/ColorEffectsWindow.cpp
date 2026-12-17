@@ -38,6 +38,21 @@ static void blackBodyColor(double kelvin, double rgb[3]) {
 }
 
 static void apply() {
+	auto valueOf = [](int i) { return disabled ? settings[i].neutral : settings[i].value; };
+	if (valueOf(MULTIPLICATION) + valueOf(ADDITION) < MIN_WHITE) {
+		StatusWindow::showMessage("Not applying screen colors, would be invisible.", 1000);
+		return;
+	}
+
+	// The Magnification API isn't even loaded until the colors are actually changed. Once they were, it is needed to restore
+	// them. Only one app can set a color effect at a time, so this also leaves it to others.
+	static bool initialized = false;
+	if (!initialized) {
+		bool neutral = true;
+		for (int i = 0; i < SETTING_COUNT; i++) neutral = neutral && valueOf(i) == settings[i].neutral;
+		if (neutral) return;
+	}
+
 	// Loaded at runtime: the Magnification API doesn't have this before Windows 8
 	static const HMODULE dll = LoadLibraryA("Magnification.dll");
 	if (!dll) return;
@@ -45,20 +60,7 @@ static void apply() {
 	static const auto magSetFullscreenColorEffect = reinterpret_cast<BOOL(WINAPI*)(MAGCOLOREFFECT*)>(
 		GetProcAddress(dll, "MagSetFullscreenColorEffect"));
 	if (!magInitialize || !magSetFullscreenColorEffect) return;
-
-	// Not initialized for the neutral settings, as only one app can set a color effect at a time
-	static bool initialized = false;
-	const bool neutral = std::all_of(std::begin(settings), std::end(settings), [](const Setting& s) { return s.value == s.neutral; });
-	if (!initialized) {
-		if (neutral) return;
-		initialized = magInitialize();
-	}
-
-	auto valueOf = [](int i) { return disabled ? settings[i].neutral : settings[i].value; };
-	if (valueOf(MULTIPLICATION) + valueOf(ADDITION) < MIN_WHITE) {
-		StatusWindow::showMessage("Not applying screen colors, would be invisible.", 1000);
-		return;
-	}
+	if (!initialized && !(initialized = magInitialize())) return;
 
 	// 6500 K changes nothing; the strongest channel stays at 1 so that the color never saturates
 	double factors[3], reference[3];
