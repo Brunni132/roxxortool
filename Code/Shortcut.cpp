@@ -1,0 +1,101 @@
+#include "Precompiled.h"
+#include "Shortcut.h"
+#include "KbdHook.h"
+
+// In the order they are written
+static const struct { const char* name; int flag; } modifierNames[] = {
+	{ "Ctrl", Mod::Ctrl }, { "Win", Mod::Win }, { "Alt", Mod::Alt }, { "Shift", Mod::Shift }, { "Caps", Mod::Caps },
+};
+
+// Keys that are not a letter, a digit or a function key (the first name of a key is the one written)
+static const struct { const char* name; BYTE vkCode; } keyNames[] = {
+	{ "Esc", VK_ESCAPE }, { "Escape", VK_ESCAPE }, { "Space", VK_SPACE }, { "Tab", VK_TAB }, { "Enter", VK_RETURN },
+	{ "Backspace", VK_BACK }, { "Insert", VK_INSERT }, { "Delete", VK_DELETE }, { "Del", VK_DELETE },
+	{ "Home", VK_HOME }, { "End", VK_END }, { "PgUp", VK_PRIOR }, { "PageUp", VK_PRIOR }, { "PgDn", VK_NEXT }, { "PageDown", VK_NEXT },
+	{ "Left", VK_LEFT }, { "Up", VK_UP }, { "Right", VK_RIGHT }, { "Down", VK_DOWN },
+	{ "PrintScreen", VK_SNAPSHOT }, { "Pause", VK_PAUSE }, { "Apps", VK_APPS },
+};
+
+static BYTE keyFromName(const std::string& name) {
+	if (name.size() == 1) {
+		const char c = (char)toupper((unsigned char)name[0]);
+		if ((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')) return c;
+	}
+	if (name.size() >= 2 && toupper((unsigned char)name[0]) == 'F') {
+		const int number = atoi(name.c_str() + 1);
+		if (number >= 1 && number <= 24 && std::to_string(number) == name.substr(1)) return BYTE(VK_F1 + number - 1);
+	}
+	for (const auto& key : keyNames)
+		if (!_stricmp(key.name, name.c_str())) return key.vkCode;
+	return 0;
+}
+
+Shortcut::Shortcut(const char* text) {
+	std::string error;
+	const bool valid = parse(text, *this, error);
+	assert(valid);
+}
+
+bool Shortcut::parse(const char* text, Shortcut& result, std::string& error) {
+	result = Shortcut();
+	if (!*text) return true;
+
+	std::string remaining = text;
+	for (;;) {
+		const size_t plus = remaining.find('+');
+		std::string part = remaining.substr(0, plus);
+		part.erase(0, part.find_first_not_of(' '));
+		part.erase(part.find_last_not_of(' ') + 1);
+
+		if (plus == std::string::npos) {
+			result.vkCode = keyFromName(part);
+			if (!result.vkCode) error = "unknown key \"" + part + "\" in \"" + text + "\"";
+			// A key alone would be eaten everywhere
+			else if (!result.modifiers) error = "\"" + std::string(text) + "\" needs at least one modifier (Ctrl, Win, Alt, Shift or Caps)";
+			if (!error.empty()) result = Shortcut();
+			return error.empty();
+		}
+
+		int flag = 0;
+		for (const auto& modifier : modifierNames)
+			if (!_stricmp(modifier.name, part.c_str())) flag = modifier.flag;
+		if (!flag) {
+			error = "unknown modifier \"" + part + "\" in \"" + text + "\" (expected Ctrl, Win, Alt, Shift or Caps)";
+			return false;
+		}
+		result.modifiers |= flag;
+		remaining.erase(0, plus + 1);
+	}
+}
+
+std::string Shortcut::toString() const {
+	if (!vkCode) return "";
+	std::string text;
+	for (const auto& modifier : modifierNames)
+		if (modifiers & modifier.flag) text += std::string(modifier.name) + "+";
+
+	if ((vkCode >= 'A' && vkCode <= 'Z') || (vkCode >= '0' && vkCode <= '9')) return text + char(vkCode);
+	if (vkCode >= VK_F1 && vkCode <= VK_F24) return text + "F" + std::to_string(vkCode - VK_F1 + 1);
+	for (const auto& key : keyNames)
+		if (key.vkCode == vkCode) return text + key.name;
+	return text + "?";
+}
+
+bool Shortcut::matches(DWORD vkCode, const ModifierState& pressed) const {
+	if (!this->vkCode || vkCode != this->vkCode) return false;
+	// Right Alt comes with a Left Ctrl on AltGr layouts (and with altGrMappings), so Ctrl doesn't prevent Alt shortcuts
+	const int allowed = (modifiers & Mod::Alt) ? Mod::Ctrl : 0;
+	return pressed.matches(modifiers, allowed);
+}
+
+bool Shortcut::fromJson(const JsonValue& value, Shortcut& result, std::string& error) {
+	if (value.getTag() != JSON_TAG_STRING) {
+		error = "expected a shortcut such as \"Win+Q\", or \"\" to leave it unassigned";
+		return false;
+	}
+	return parse(value.toString(), result, error);
+}
+
+JsonWriterNode Shortcut::toJson() const {
+	return JsonWriterNode("\"" + toString() + "\"");
+}

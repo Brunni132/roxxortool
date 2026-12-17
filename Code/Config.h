@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Ref.h"
+#include "Shortcut.h"
 #include <map>
 #include <span>
 
@@ -47,8 +48,8 @@ struct AltGrMapping {
 struct Config: public RefClass {
 	// The right control key becomes the context menu key
 	//bool rightCtrlContextMenu;
-	bool closeWindowWithWinQ;
-	bool minimizeWindowWithWinH;
+	Shortcut closeWindowWith;
+	Shortcut minimizeWindowWith;
 	bool scrollAccelerationEnabled;
 	float scrollAccelerationFactor;
 	int scrollAccelerationIntertia;
@@ -70,7 +71,7 @@ struct Config: public RefClass {
 	bool logarithmicVolume;
 	// For a single press, uses this value; for a press with Shift, does it 1 unit always.
 	float volumeIncrementQuantity;
-	bool toggleMicWithWinAltM;
+	Shortcut toggleMicWith;
 	// What the "Toggle dark/light theme" button of the Ctrl+Win+R menu affects: "both" (apps and Windows/taskbar) or "appsonly"
 	ThemeToggle toggleDarkTheme;
 	// Ctrl+Win+Home: stop, End: play/pause, PgUp: previous, PgDn: next, F5: stop, F6: previous track, F7: next track, F8: play/pause, F11/F12 for volume down/up.
@@ -78,7 +79,7 @@ struct Config: public RefClass {
 	bool switchAppsWithCtrlNumpad;
 	// Uses LWin+[0-9] instead of Ctrl+[num0-num9] to switch tasks
 	bool noNumPad;
-	bool settingsMenuWithCtrlWinR;
+	Shortcut settingsMenuWith;
 	// Mac specifics
 	// Eat accidental left/right presses after home/end on Mac
 	bool iAmAMac;
@@ -91,7 +92,7 @@ struct Config: public RefClass {
 	// Sends Ctrl+Caps after Win+Space or Left Alt + Left Shift
 	bool selectHiraganaByDefault;
 	int selectHiraganaDelay;
-	bool suspendSystemWithWinS;
+	Shortcut suspendSystemWith;
 	bool doNotUseWinSpace;
 	bool altGrMappingsEnabled;
 	AltGrMapping altGrMappings; // kept even when disabled, as an example
@@ -108,7 +109,7 @@ struct Config: public RefClass {
 	int disableWinKey;
 	bool disableCopilotKey; // left win + left shift + F23
 	int alternateWinKey;
-	bool focusTaskbarWithWinEsc;
+	Shortcut focusTaskbarWith;
 
 	bool japaneseMacBookPro;
 	bool japaneseMacKeyboard;

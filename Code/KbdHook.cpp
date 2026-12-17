@@ -201,7 +201,7 @@ static LRESULT processKey(int nCode, WPARAM wParam, LPARAM lParam) {
 		}
 	}
 
-	if (config.focusTaskbarWithWinEsc && isDown && pressed.win() && nKey == VK_ESCAPE) {
+	if (isDown && config.focusTaskbarWith.matches(nKey, pressed)) {
 		kbdpress(VK_ESCAPE);
 		TaskManager::RunLaterOnSameThread([] { Desktop::FocusTaskBar(); });
 		return 1;
@@ -306,7 +306,7 @@ static LRESULT processKey(int nCode, WPARAM wParam, LPARAM lParam) {
 		if (nKey == VK_CAPITAL) return 1;
 	}
 
-	if (config.toggleMicWithWinAltM && isDown && nKey == 'M' && pressed.matches(Mod::Win | Mod::Alt, Mod::Ctrl)) {
+	if (isDown && config.toggleMicWith.matches(nKey, pressed)) {
 		TaskManager::RunLater(AudioMixer::toggleMicrophone);
 		return 1;
 	}
@@ -399,7 +399,7 @@ static LRESULT processKey(int nCode, WPARAM wParam, LPARAM lParam) {
 	}
 
 	// Reexecute ourselves on Ctrl+Win+R
-	if (config.settingsMenuWithCtrlWinR && isDown && pressed.matches(Mod::Ctrl | Mod::Win) && nKey == 'R') {
+	if (isDown && config.settingsMenuWith.matches(nKey, pressed)) {
 #ifdef _DEBUG
 		const WindowAttributes window(GetForegroundWindow());
 		printf("Current wnd class: %s, title: %s%s\n", window.getClassName(), window.getTitle(), ForegroundWindow::isRemoteDesktop() ? " (Remote Desktop)" : "");
@@ -408,11 +408,6 @@ static LRESULT processKey(int nCode, WPARAM wParam, LPARAM lParam) {
 		TaskManager::RunLaterOnSameThread(QuickMenuWindow::show);
 		return 1;
 	}
-
-	//if (config.settingsMenuWithCtrlWinR && isDown && pressed.matches(Mod::Ctrl | Mod::Win) && nKey == 'D') {
-	//	legacy_showStatusInfo();
-	//	return 1;
-	//}
 
 	// Caps allowed -> case where we use capsPageControl to do Ctrl+Win+Caps+Up to do Ctrl+Win+PgUp (previous song)
 	if (config.useSoftMediaKeys && isDown && pressed.matches(Mod::Ctrl | Mod::Win, Mod::Caps)) {
@@ -468,7 +463,7 @@ static LRESULT processKey(int nCode, WPARAM wParam, LPARAM lParam) {
 		return 1;
 	}
 
-	if (config.minimizeWindowWithWinH && isDown && pressed.matches(Mod::Win) && nKey == 'H') {
+	if (isDown && config.minimizeWindowWith.matches(nKey, pressed)) {
 		preventStartMenu();
 
 		HWND hWnd = GetForegroundWindow();
@@ -478,7 +473,7 @@ static LRESULT processKey(int nCode, WPARAM wParam, LPARAM lParam) {
 		return 1;
 	}
 
-	if (config.closeWindowWithWinQ && isDown && pressed.matches(Mod::Win) && nKey == 'Q') {
+	if (isDown && config.closeWindowWith.matches(nKey, pressed)) {
 		preventStartMenu();
 
 		HWND hWnd = GetForegroundWindow();
@@ -504,7 +499,7 @@ static LRESULT processKey(int nCode, WPARAM wParam, LPARAM lParam) {
 		return 1;
 	}
 
-	if (config.suspendSystemWithWinS && isDown && pressed.matches(Mod::Win) && nKey == 'S') {
+	if (isDown && config.suspendSystemWith.matches(nKey, pressed)) {
 		// Not from the hook: it only returns after resume, and Windows can drop a hook that takes too long
 		TaskManager::RunLater([] { SetSuspendState(false, false, false); });
 		return 1;

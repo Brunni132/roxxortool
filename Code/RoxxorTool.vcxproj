@@ -309,6 +309,7 @@
     <ClCompile Include="ForegroundWindow.cpp" />
     <ClCompile Include="WindowsExplorer.cpp" />
     <ClCompile Include="WMI.cpp" />
+    <ClCompile Include="Shortcut.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="AudioMixer.h" />
@@ -333,6 +334,7 @@
     <ClInclude Include="ForegroundWindow.h" />
     <ClInclude Include="WindowsExplorer.h" />
     <ClInclude Include="WMI.h" />
+    <ClInclude Include="Shortcut.h" />
   </ItemGroup>
   <ItemGroup>
     <Text Include="TODO.txt" />
