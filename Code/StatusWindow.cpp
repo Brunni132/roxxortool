@@ -5,6 +5,7 @@
 #include <dwmapi.h>
 #include <uxtheme.h>
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <memory>
 #include <string>
@@ -21,7 +22,8 @@ constexpr int horizontalPadding = 32;
 constexpr int minimumWidth = 200; // keeps short messages from resizing the window at every change
 constexpr int windowHeight = 50;
 constexpr int bottomMargin = 48; // above the taskbar, like the Windows 11 volume and brightness flyouts
-constexpr DWORD FADE_DURATION_MS = 150; // AnimateWindow blocks, hence the separate UI thread
+constexpr DWORD FADE_DURATION_MS = 300; // the animations block, hence the separate UI thread
+constexpr int SLIDE_DISTANCE = 24; // how far the window slides while fading in or out
 constexpr BYTE LIGHT_TINT_OPACITY = 128; // white over the Windows 11 backdrop in light mode
 constexpr BYTE COLOR_TINT_OPACITY = 180; // accent color over the Windows 11 backdrop
 constexpr BYTE WIN10_TINT_OPACITY = 204; // Windows 10 gives an untinted blur, so it needs more
@@ -229,14 +231,39 @@ static void paint(HWND hWnd) {
 	EndPaint(hWnd, &ps);
 }
 
+// Slides the window up into place while fading it in, or down while fading it out, like the Windows volume flyout.
+// The window must already be at its final place.
+static void animate(HWND hWnd, bool show) {
+	RECT rect;
+	GetWindowRect(hWnd, &rect);
+	const int distance = MulDiv(SLIDE_DISTANCE, getDpi(hWnd), USER_DEFAULT_SCREEN_DPI);
+	SetWindowLong(hWnd, GWL_EXSTYLE, GetWindowLong(hWnd, GWL_EXSTYLE) | WS_EX_LAYERED);
+
+	const auto start = std::chrono::steady_clock::now();
+	for (bool first = true;; first = false) {
+		const double t = (std::min)(1.0, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count() / FADE_DURATION_MS);
+		// Fraction of the way to fully shown: fast then slowing down when showing, the opposite when hiding
+		const double shown = show ? 1 - pow(1 - t, 3) : 1 - pow(t, 3);
+		SetLayeredWindowAttributes(hWnd, 0, BYTE(lround(shown * 255)), LWA_ALPHA);
+		SetWindowPos(hWnd, NULL, rect.left, rect.top + lround((1 - shown) * distance), 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+		if (first && show) {
+			ShowWindow(hWnd, SW_SHOWNOACTIVATE);
+			UpdateWindow(hWnd);
+		}
+		if (t >= 1) break;
+		DwmFlush(); // waits for the next frame
+	}
+
+	if (show) { // a layered window doesn't get the Windows 11 backdrop
+		SetWindowLong(hWnd, GWL_EXSTYLE, GetWindowLong(hWnd, GWL_EXSTYLE) & ~WS_EX_LAYERED);
+		RedrawWindow(hWnd, NULL, NULL, RDW_INVALIDATE | RDW_UPDATENOW | RDW_FRAME);
+	}
+}
+
 static LRESULT CALLBACK WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam) {
 	switch (message) {
 	case WM_PAINT:
 		paint(hWnd);
-		break;
-
-	case WM_PRINTCLIENT: // used by AnimateWindow
-		draw(hWnd, reinterpret_cast<HDC>(wParam));
 		break;
 
 	case WM_ERASEBKGND:
@@ -256,7 +283,7 @@ static LRESULT CALLBACK WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM l
 
 	case WM_TIMER:
 		KillTimer(hWnd, 0);
-		AnimateWindow(hWnd, FADE_DURATION_MS, AW_BLEND | AW_HIDE);
+		animate(hWnd, false);
 		DestroyWindow(hWnd);
 		break;
 
@@ -337,7 +364,7 @@ static void showMessageInternal(int delayMs) {
 			realWidth, realHeight, SWP_NOACTIVATE);
 
 		if (isNewWindow) {
-			if (!AnimateWindow(g_hWnd, FADE_DURATION_MS, AW_BLEND)) ShowWindow(g_hWnd, SW_SHOWNOACTIVATE);
+			animate(g_hWnd, true);
 			SetTimer(g_hWnd, 0, delayMs, NULL);
 		}
 		InvalidateRect(g_hWnd, NULL, FALSE);
