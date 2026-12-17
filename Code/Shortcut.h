@@ -4,8 +4,8 @@
 
 struct ModifierState;
 
-// A key combination, written like "Ctrl+Win+R" in config.json: at least one modifier (Ctrl, Win, Alt, Shift, Caps) then
-// a key, in any case. An empty string leaves the shortcut unassigned.
+// A key combination, written like "Ctrl+Win+R" in config.json: modifiers (Ctrl, Win, Alt, Shift, Caps) then a key, in any
+// case. Keys used for typing (letters, digits, arrows, Space...) need a modifier. An empty string leaves it unassigned.
 struct Shortcut {
 	BYTE vkCode = 0; // 0 if unassigned
 	int modifiers = 0; // Mod:: flags

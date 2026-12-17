@@ -1,5 +1,7 @@
 #pragma once
 
+#include "AltGrMapping.h"
+
 // Types the AltGr (right Alt) shortcuts defined in config.altGrMappings, including dead keys
 struct LayoutTranslator {
 	// Both return true if the key must be eaten

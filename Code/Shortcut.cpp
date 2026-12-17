@@ -16,6 +16,17 @@ static const struct { const char* name; BYTE vkCode; } keyNames[] = {
 	{ "PrintScreen", VK_SNAPSHOT }, { "Pause", VK_PAUSE }, { "Apps", VK_APPS },
 };
 
+// Keys used for typing or moving around, which would be eaten everywhere if a shortcut used them alone
+static bool needsModifier(BYTE vkCode) {
+	switch (vkCode) {
+		case VK_SPACE: case VK_TAB: case VK_RETURN: case VK_BACK: case VK_DELETE: case VK_ESCAPE:
+		case VK_HOME: case VK_END: case VK_PRIOR: case VK_NEXT: case VK_LEFT: case VK_UP: case VK_RIGHT: case VK_DOWN:
+			return true;
+		default:
+			return (vkCode >= 'A' && vkCode <= 'Z') || (vkCode >= '0' && vkCode <= '9');
+	}
+}
+
 static BYTE keyFromName(const std::string& name) {
 	if (name.size() == 1) {
 		const char c = (char)toupper((unsigned char)name[0]);
@@ -50,8 +61,7 @@ bool Shortcut::parse(const char* text, Shortcut& result, std::string& error) {
 		if (plus == std::string::npos) {
 			result.vkCode = keyFromName(part);
 			if (!result.vkCode) error = "unknown key \"" + part + "\" in \"" + text + "\"";
-			// A key alone would be eaten everywhere
-			else if (!result.modifiers) error = "\"" + std::string(text) + "\" needs at least one modifier (Ctrl, Win, Alt, Shift or Caps)";
+			else if (!result.modifiers && needsModifier(result.vkCode)) error = "\"" + std::string(text) + "\" needs at least one modifier (Ctrl, Win, Alt, Shift or Caps), as the key is used for typing";
 			if (!error.empty()) result = Shortcut();
 			return error.empty();
 		}

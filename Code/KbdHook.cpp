@@ -509,7 +509,7 @@ static LRESULT processKey(int nCode, WPARAM wParam, LPARAM lParam) {
 		static uint8_t needSwitchToHiragana = 0;
 
 		if (isDown) {
-			if (!config.doNotUseWinSpace && nKey == VK_SPACE && pressed.win()) {
+			if (nKey == VK_SPACE && pressed.win()) {
 				needSwitchToHiragana = 1;
 			}
 
@@ -528,12 +528,6 @@ static LRESULT processKey(int nCode, WPARAM wParam, LPARAM lParam) {
 		}
 	}
 
-	if (config.doNotUseWinSpace && isDown && pressed.matches(Mod::Win) && nKey == VK_SPACE) {
-		// Replace by Alt+Shift
-		sendAltShift();
-		return 1;
-	}
-
 	if (config.iAmAMac) {
 		if (legacy_handleMacKeyboard(isDown, isUp, nKey)) return 1;
 	}
@@ -550,26 +544,20 @@ static LRESULT processKey(int nCode, WPARAM wParam, LPARAM lParam) {
 		}
 	}
 
-	if (isDownWithoutAlt && nKey == config.alternateWinKey && config.alternateWinKey != 0) {
+	// Extra responsive version (shows win menu on key down)
+	if (isDown && config.replaceStartMenuWith.matches(nKey, pressed)) {
 		Desktop::ShowStartMenu();
 		return 1;
 	}
 
-	// Extra responsive version (shows win menu on key down)
-	if (config.disableWinKey && !pressed.shift() && !pressed.alt() && !pressed.ctrl()) {
+	// A Win tap doesn't open the Start menu: unless another key was pressed with Win (Windows then doesn't open it),
+	// a Ctrl tap is added before Win is released. The shortcut's key doesn't count, as it doesn't reach Windows.
+	if (config.replaceStartMenuWith.vkCode && !pressed.shift() && !pressed.alt() && !pressed.ctrl()) {
 		static bool eatNextWinKey = true;
 		bool isWinKey = nKey == VK_LWIN || nKey == VK_RWIN;
 
 		if (pressed.win() && !isWinKey) {
-			if (nKey == config.disableWinKey) {
-				if (isDown) {
-					Desktop::ShowStartMenu();
-					return 1;
-				}
-			}
-			else {
-				eatNextWinKey = false;
-			}
+			if (nKey != config.replaceStartMenuWith.vkCode) eatNextWinKey = false;
 		}
 		else if (isWinKey && isUpWithoutAlt) {
 			if (eatNextWinKey) {

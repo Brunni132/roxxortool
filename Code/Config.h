@@ -2,6 +2,7 @@
 
 #include "Ref.h"
 #include "Shortcut.h"
+#include "AltGrMapping.h"
 #include <map>
 #include <span>
 
@@ -27,23 +28,6 @@ inline std::span<const EnumName<CapsLockMode>> enumNames(CapsLockMode) {
 	static constexpr EnumName<CapsLockMode> names[] = { { "no", CapsLockMode::No }, { "notify", CapsLockMode::Notify }, { "disable", CapsLockMode::Disable }, { "media", CapsLockMode::Media } };
 	return names;
 }
-
-// AltGr (right Alt) shortcuts (none if empty). In config.json, an object where:
-// - each key is the character typed by the key on your layout ("E", ";", "[", " "...),
-// - each value is either the text to type (uppercased if Shift is held), or for a dead key, an object mapping the next key
-//   to its text. A dead key's " " entry is its own text, typed before any next key that isn't listed.
-struct AltGrMapping {
-	struct Outcome { WCHAR key; std::wstring text; };
-	struct Entry {
-		WCHAR key;
-		std::wstring text;
-		std::vector<Outcome> deadKeyOutcomes; // non-empty for a dead key
-	};
-	std::vector<Entry> entries;
-
-	static bool fromJson(const JsonValue& value, AltGrMapping& result, std::string& error);
-	JsonWriterNode toJson() const;
-};
 
 struct Config: public RefClass {
 	// The right control key becomes the context menu key
@@ -93,7 +77,6 @@ struct Config: public RefClass {
 	bool selectHiraganaByDefault;
 	int selectHiraganaDelay;
 	Shortcut suspendSystemWith;
-	bool doNotUseWinSpace;
 	bool altGrMappingsEnabled;
 	AltGrMapping altGrMappings; // kept even when disabled, as an example
 	// Toggle hidden folder view in explorer by pressing Ctrl+H
@@ -105,10 +88,9 @@ struct Config: public RefClass {
 	bool capsPageControls;
 	// CapsLock+J/K: previous/next virtual desktop, CapsLock+I: task view
 	bool capsDesktopSwitcher;
-	// If set to non-zero, disables the win key but only for a short press, still allows it to open if the following char (key code is the value of disableWinKey) is pressed along with it
-	int disableWinKey;
+	// The Start menu only opens with this shortcut (e.g. "Win+Space"), not with a Win tap anymore
+	Shortcut replaceStartMenuWith;
 	bool disableCopilotKey; // left win + left shift + F23
-	int alternateWinKey;
 	Shortcut focusTaskbarWith;
 
 	bool japaneseMacBookPro;

@@ -310,6 +310,7 @@
     <ClCompile Include="WindowsExplorer.cpp" />
     <ClCompile Include="WMI.cpp" />
     <ClCompile Include="Shortcut.cpp" />
+    <ClCompile Include="AltGrMapping.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="AudioMixer.h" />
@@ -335,6 +336,7 @@
     <ClInclude Include="WindowsExplorer.h" />
     <ClInclude Include="WMI.h" />
     <ClInclude Include="Shortcut.h" />
+    <ClInclude Include="AltGrMapping.h" />
   </ItemGroup>
   <ItemGroup>
     <Text Include="TODO.txt" />
