@@ -477,7 +477,7 @@ static LRESULT processKey(int nCode, WPARAM wParam, LPARAM lParam) {
 		return 1;
 	}
 
-	if (config.winHHidesWindow && isDown && pressed.matches(Mod::Win) && nKey == 'H') {
+	if (config.minimizeWindowWithWinH && isDown && pressed.matches(Mod::Win) && nKey == 'H') {
 		preventStartMenu();
 
 		HWND hWnd = GetForegroundWindow();

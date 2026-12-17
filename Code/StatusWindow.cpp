@@ -17,9 +17,10 @@
 
 // Sizes are in pixels at 100% scaling
 constexpr int fontSize = 14;
-constexpr int horizontalPadding = 24;
+constexpr int horizontalPadding = 32;
 constexpr int minimumWidth = 200; // keeps short messages from resizing the window at every change
 constexpr int windowHeight = 50;
+constexpr int bottomMargin = 48; // above the taskbar, like the Windows 11 volume and brightness flyouts
 constexpr DWORD FADE_DURATION_MS = 150; // AnimateWindow blocks, hence the separate UI thread
 constexpr BYTE LIGHT_TINT_OPACITY = 128; // white over the Windows 11 backdrop in light mode
 constexpr BYTE COLOR_TINT_OPACITY = 180; // accent color over the Windows 11 backdrop
@@ -308,6 +309,7 @@ static void showMessageInternal(int delayMs) {
 	MONITORINFO monitorInfo = { sizeof(monitorInfo) };
 	GetMonitorInfo(targetMonitor, &monitorInfo);
 	const RECT& monitor = monitorInfo.rcMonitor;
+	const RECT& workArea = monitorInfo.rcWork; // without the taskbar
 
 	// Moving a visible window to another monitor before knowing its final size would show it jumping around
 	if (g_hWnd && MonitorFromWindow(g_hWnd, MONITOR_DEFAULTTONEAREST) != targetMonitor) {
@@ -331,7 +333,7 @@ static void showMessageInternal(int delayMs) {
 		const int realHeight = MulDiv(windowHeight, dpi, USER_DEFAULT_SCREEN_DPI);
 		SetWindowPos(g_hWnd, HWND_TOPMOST,
 			(monitor.right + monitor.left - realWidth) / 2,
-			(monitor.bottom + monitor.top - realHeight) / 2,
+			workArea.bottom - realHeight - MulDiv(bottomMargin, dpi, USER_DEFAULT_SCREEN_DPI),
 			realWidth, realHeight, SWP_NOACTIVATE);
 
 		if (isNewWindow) {

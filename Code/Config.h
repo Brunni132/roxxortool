@@ -47,7 +47,7 @@ struct Config: public RefClass {
 	// The right control key becomes the context menu key
 	//bool rightCtrlContextMenu;
 	bool closeWindowWithWinQ;
-	bool winHHidesWindow;
+	bool minimizeWindowWithWinH;
 	bool scrollAccelerationEnabled;
 	float scrollAccelerationFactor;
 	int scrollAccelerationIntertia;
