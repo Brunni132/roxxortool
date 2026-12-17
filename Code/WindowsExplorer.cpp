@@ -1,11 +1,13 @@
 #include "Precompiled.h"
 #include "WindowsExplorer.h"
+#include "StatusWindow.h"
 #include <psapi.h>
 #include <userenv.h>
+#include <shlobj.h>
 
 bool WindowsExplorer::isActive() {
 	HWND hWnd;
-	DWORD processId;
+	DWORD processId = 0;
 	HANDLE hProcess;
 	char processName[MAX_PATH] = "";
 
@@ -18,33 +20,17 @@ bool WindowsExplorer::isActive() {
 	CloseHandle(hProcess);
 
 	const size_t length = strlen(processName);
-	return length >= 13 && !strcmp(processName + length - 13, "\\explorer.exe");
+	return length >= 13 && !_stricmp(processName + length - 13, "\\explorer.exe");
 }
 
 void WindowsExplorer::toggleShowHideFolders() {
-	HKEY hKey;
-	DWORD intValue, dataType, bufferLength;
-	LONG lResult;
-	const char *key1 = "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced";
-
-	lResult = RegOpenKeyEx(HKEY_CURRENT_USER, key1, 0, KEY_QUERY_VALUE | KEY_SET_VALUE, &hKey);
-	if (lResult == ERROR_SUCCESS) {
-		bufferLength = sizeof(intValue);
-		RegQueryValueEx(hKey, "Hidden", 0, &dataType, (LPBYTE)&intValue, &bufferLength);
-
-		// Les fichiers cachés sont actuellement actifs
-		if (intValue)
-			intValue = 0;
-		else
-			intValue = 1;
-
-		RegSetValueEx(hKey, "Hidden", 0, REG_DWORD, (LPBYTE)&intValue, sizeof(intValue));
-		RegSetValueEx(hKey, "ShowSuperHidden", 0, REG_DWORD, (LPBYTE)&intValue, sizeof(intValue));
-		intValue = 1 - intValue;
-		RegSetValueEx(hKey, "SuperHidden", 0, REG_DWORD, (LPBYTE)&intValue, sizeof(intValue));
-		RegCloseKey(hKey);
-	}
-//	Sleep(50);
+	// Shows or hides both hidden files and protected operating system files. SHGetSetSettings stores the setting itself.
+	SHELLSTATE state = {};
+	SHGetSetSettings(&state, SSF_SHOWALLOBJECTS | SSF_SHOWSUPERHIDDEN, FALSE);
+	state.fShowAllObjects = !state.fShowAllObjects;
+	state.fShowSuperHidden = state.fShowAllObjects;
+	SHGetSetSettings(&state, SSF_SHOWALLOBJECTS | SSF_SHOWSUPERHIDDEN, TRUE);
+	StatusWindow::showMessage(state.fShowAllObjects ? "System files: shown" : "System files: hidden", 1000);
 }
 
 void WindowsExplorer::showHomeFolderWindow() {

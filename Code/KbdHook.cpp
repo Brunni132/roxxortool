@@ -377,11 +377,12 @@ static LRESULT processKey(int nCode, WPARAM wParam, LPARAM lParam) {
 	}
 
 	// Ctrl+H -> toggle hide/show hidden folders
-	if (config.toggleHideFolders && isDown && pressed.ctrl() && nKey == 'H') {
+	if (config.toggleHideFolders && isDown && pressed.matches(Mod::Ctrl) && nKey == 'H') {
 		if (WindowsExplorer::isActive()) {
 			WindowsExplorer::toggleShowHideFolders();
 			// Refresh the explorer
-			kbdpress(VK_F5);
+			//kbdpress(VK_F5);
+			return 1;
 		}
 	}
 
