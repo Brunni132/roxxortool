@@ -92,7 +92,7 @@ void AudioMixer::toggleMicrophone() {
 	}
 
 	const char* message = !success ? "Unable to toggle the microphone" : wasMuted ? "Microphone on" : "Microphone muted";
-	StatusWindow::showMessage(message, 2000);
+	StatusWindow::showMessage(message, 1000);
 }
 
 void updateWithDefaultEndpoint() {
