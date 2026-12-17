@@ -37,13 +37,6 @@ bool shouldIgnoreWindow(HWND hWnd) {
 		!strcmp(className, "XamlExplorerHostIslandWindow");
 }
 
-void sendNextPageCommand() {
-	bool needsAlt = !pressed.alt();
-	if (needsAlt) kbddown(VK_LMENU);
-	kbdpress(VK_RIGHT);
-	if (needsAlt) kbdup(VK_LMENU);
-}
-
 static void switchToHiragana() {
 	//bool needsControl = !pressed.ctrl();
 	//if (needsControl) kbddown(VK_RCONTROL);
@@ -73,23 +66,6 @@ static void sendAltShift() {
 	if (needLWin) kbddown(VK_LWIN);
 	if (needRWin) kbddown(VK_RWIN);
 	kbdup(VK_LMENU);
-}
-
-static UINT getCurrentLayout() {
-	HWND fore = GetForegroundWindow();
-	UINT tpid = GetWindowThreadProcessId(fore, NULL);
-	HKL hKL = GetKeyboardLayout(tpid);
-	return LOWORD(hKL);
-}
-
-template<size_t Size>
-static void listToString(char dest[Size], std::vector<std::string> strings) {
-	strcpy_s(dest, Size, "[");
-	for (size_t i = 0; i < strings.size(); i++) {
-		if (i > 0) strcat_s(dest, Size, ", ");
-		strcat_s(dest, Size, strings[i].c_str());
-	}
-	strcat_s(dest, Size, "]");
 }
 
 void preventStartMenu() { // use that when releasing the Win key
@@ -133,15 +109,27 @@ static void releaseTranslatedArrows() {
 	}
 }
 static HWINEVENTHOOK g_desktopSwitchHook;
+static bool resetCapsLayer; // set when a Caps Lock release may have been missed
 
 #ifndef EVENT_SYSTEM_DESKTOPSWITCH
 #define EVENT_SYSTEM_DESKTOPSWITCH 0x0020 // Windows 8 and later; never sent on Windows 7
 #endif
 
-// Ctrl+Alt+Del and UAC prompts show on the secure desktop, where the hook doesn't see the keys: the modifiers released
-// there would stay pressed for us. Called on the main thread (from its message loop), like the hook.
-static void CALLBACK onDesktopSwitch(HWINEVENTHOOK, DWORD, HWND, LONG, LONG, DWORD, DWORD) {
-	pressed.resync();
+// Resyncs the keys when the hook may have missed some: modifiers can be released in another window, and while the
+// secure desktop (Ctrl+Alt+Del, UAC prompts) or an admin window is in front, the hook doesn't see the keys at all.
+// The state of Caps Lock can't be read, so it's only forgotten when coming back from where the hook was blind, rather
+// than at every window change (Caps+J switches desktops while Caps is held, for example).
+// Called on the main thread (from its message loop), like the hook. Foreground changes come from ForegroundWindow.
+static void CALLBACK onWinEvent(HWINEVENTHOOK, DWORD event, HWND hWnd, LONG, LONG, DWORD, DWORD) {
+	static bool wasHidden = false; // whether the previous foreground window was hidden from the hook
+	const bool forgetCaps = event == EVENT_SYSTEM_DESKTOPSWITCH || wasHidden;
+	if (event == EVENT_SYSTEM_FOREGROUND) wasHidden = ForegroundWindow::isHiddenFromHooks(hWnd);
+
+	pressed.resync(forgetCaps);
+	if (forgetCaps) {
+		releaseTranslatedArrows();
+		resetCapsLayer = true;
+	}
 }
 
 // Returns 0 if the key goes on to Windows (as CallNextHookEx), nonzero if it's eaten
@@ -170,9 +158,9 @@ static LRESULT processKey(int nCode, WPARAM wParam, LPARAM lParam) {
 	if (isDown || isUp) pressed.update(nKey, isDown);
 
 	// Win+L triggers a key down but not up, and no up for Win so get aware of that
-	if (isDown && nKey == 'L' && pressed.win()) {
-		pressed.lWin = pressed.rWin = false;
-	}
+	// if (isDown && nKey == 'L' && pressed.win()) {
+	// 	pressed.lWin = pressed.rWin = false;
+	// }
 
 	// Do not process our keys to avoid recursive shortcuts processing
 	if (kbd->dwExtraInfo == ROXXOR_KEY_MARKER) {
@@ -253,6 +241,9 @@ static LRESULT processKey(int nCode, WPARAM wParam, LPARAM lParam) {
 	if (config.capsPageControls || config.capsDesktopSwitcher) {
 		static bool capsIsDown = false, pressedAnotherKeySince = false;
 		static DWORD capsPressTime = 0;
+		if (resetCapsLayer) {
+			capsIsDown = resetCapsLayer = false;
+		}
 
 		if (capsIsDown && isDown && nKey != VK_CAPITAL) pressedAnotherKeySince = true;
 
@@ -688,10 +679,14 @@ void KbdHook::start() {
 	installHook(g_hHook, WH_KEYBOARD_LL, LowLevelKeyboardProc);
 	if (!g_desktopSwitchHook) {
 		g_desktopSwitchHook = SetWinEventHook(EVENT_SYSTEM_DESKTOPSWITCH, EVENT_SYSTEM_DESKTOPSWITCH,
-			NULL, onDesktopSwitch, 0, 0, WINEVENT_OUTOFCONTEXT);
+			NULL, onWinEvent, 0, 0, WINEVENT_OUTOFCONTEXT);
 	}
 	if (config.brightnessControl)
 		Monitor::init();
+}
+
+void KbdHook::onForegroundWindowChange(HWND hWnd) {
+	onWinEvent(NULL, EVENT_SYSTEM_FOREGROUND, hWnd, 0, 0, 0, 0);
 }
 
 void KbdHook::terminate() {

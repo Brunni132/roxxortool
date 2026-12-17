@@ -9,5 +9,4 @@ namespace StatusWindow {
 	extern void ShowBlocked();
 
 	extern void showMessage(const char *message, int timeToLeaveOpen);
-	extern void hideMessage();
 }

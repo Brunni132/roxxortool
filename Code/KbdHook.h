@@ -31,9 +31,13 @@ struct ModifierState {
 
 	void reset() { *this = {}; }
 
-	// Reads the real state, for when the hook missed events. Caps is set as released, as we may eat it so that Windows doesn't know it's held
-	void resync() {
-		for (BYTE vkCode : keys) update(vkCode, vkCode != VK_CAPITAL && GetAsyncKeyState(vkCode) < 0);
+	// Reads the real state, for when the hook missed events. Caps can't be read, as we may eat it so that Windows doesn't
+	// know it's held: it is either set as released or left as is.
+	void resync(bool releaseCaps) {
+		for (BYTE vkCode : keys) {
+			if (vkCode != VK_CAPITAL) update(vkCode, GetAsyncKeyState(vkCode) < 0);
+			else if (releaseCaps) update(vkCode, false);
+		}
 	}
 
 private:
@@ -59,5 +63,7 @@ namespace KbdHook {
 	void start();
 	void refresh();
 	void terminate();
+	// Called by ForegroundWindow, to resync the keys the hook may have missed
+	void onForegroundWindowChange(HWND hWnd);
 }
 

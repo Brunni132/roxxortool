@@ -445,10 +445,6 @@ void StatusWindow::showMessage(const char *message, int timeToLeaveOpen) {
 	post(message, timeToLeaveOpen);
 }
 
-void StatusWindow::hideMessage() {
-	showMessage("", 0);
-}
-
 // The same look for other windows
 void Flyout::applyStyle(HWND hWnd) {
 	applyAppearance(hWnd);

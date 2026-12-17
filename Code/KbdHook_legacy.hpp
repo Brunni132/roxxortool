@@ -1,3 +1,28 @@
+// Helpers not used anymore, or only by the legacy code below
+void sendNextPageCommand() {
+	bool needsAlt = !pressed.alt();
+	if (needsAlt) kbddown(VK_LMENU);
+	kbdpress(VK_RIGHT);
+	if (needsAlt) kbdup(VK_LMENU);
+}
+
+static UINT getCurrentLayout() {
+	HWND fore = GetForegroundWindow();
+	UINT tpid = GetWindowThreadProcessId(fore, NULL);
+	HKL hKL = GetKeyboardLayout(tpid);
+	return LOWORD(hKL);
+}
+
+template<size_t Size>
+static void listToString(char dest[Size], std::vector<std::string> strings) {
+	strcpy_s(dest, Size, "[");
+	for (size_t i = 0; i < strings.size(); i++) {
+		if (i > 0) strcat_s(dest, Size, ", ");
+		strcat_s(dest, Size, strings[i].c_str());
+	}
+	strcat_s(dest, Size, "]");
+}
+
 int legacy_handleMacKeyboard(bool isDown, bool isUp, DWORD nKey) {
 	// Eat accidental left/right presses after home/end on Mac
 	static int eatNextCorrespondingKey;
