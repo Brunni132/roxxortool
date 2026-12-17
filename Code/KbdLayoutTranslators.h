@@ -10,7 +10,6 @@ private:
 	const AltGrMapping::Entry* pendingDeadKey = nullptr; // waiting for the next key
 	bool isRAltDown = false;
 	bool didForcePressLCtrl = false;
-	vector<int> keysToEatOnPressup;
 
 	void type(const std::wstring& text, bool uppercase);
 };

@@ -121,6 +121,17 @@ static void saveRegistryBackedVars() {
 #include "KbdHook_legacy.hpp"
 
 static HHOOK g_hHook;
+
+// Caps+arrows: the arrows (Left, Up, Right, Down, in VK order) currently translated, and what they are translated into
+static bool translatedArrows[4];
+static const BYTE arrowTargets[4] = { VK_HOME, VK_PRIOR, VK_END, VK_NEXT };
+
+static void releaseTranslatedArrows() {
+	for (int i = 0; i < 4; i++) {
+		if (translatedArrows[i]) kbdup(arrowTargets[i]);
+		translatedArrows[i] = false;
+	}
+}
 static HWINEVENTHOOK g_desktopSwitchHook;
 
 #ifndef EVENT_SYSTEM_DESKTOPSWITCH
@@ -140,13 +151,14 @@ static LRESULT processKey(int nCode, WPARAM wParam, LPARAM lParam) {
 
 	KBDLLHOOKSTRUCT* kbd = (KBDLLHOOKSTRUCT*)lParam;
 	DWORD nKey = kbd->vkCode;
-	bool isDown = wParam == WM_KEYDOWN || wParam == WM_SYSKEYDOWN;
-	bool isUp = wParam == WM_KEYUP || wParam == WM_SYSKEYUP;
+	// "Sys" events are the ones with Alt held (or F10)
+	const bool isDownWithoutAlt = wParam == WM_KEYDOWN, isSysDown = wParam == WM_SYSKEYDOWN;
+	const bool isUpWithoutAlt = wParam == WM_KEYUP, isSysUp = wParam == WM_SYSKEYUP;
+	const bool isDown = isDownWithoutAlt || isSysDown, isUp = isUpWithoutAlt || isSysUp;
 
 #ifdef _DEBUG
 	{
-		const char* type = wParam == WM_KEYDOWN ? "🔽" : wParam == WM_KEYUP ? "🔼"
-			: wParam == WM_SYSKEYDOWN ? "S🔽" : wParam == WM_SYSKEYUP ? "S🔼" : "?";
+		const char* type = isDownWithoutAlt ? "🔽" : isUpWithoutAlt ? "🔼" : isSysDown ? "S🔽" : isSysUp ? "S🔼" : "?";
 		printf("%s: %s (vk=%02x sc=%02x%s%s)\n", type,
 			getKeyName(nKey, kbd->scanCode, kbd->flags & LLKHF_EXTENDED).c_str(), nKey, kbd->scanCode,
 			kbd->dwExtraInfo == ROXXOR_KEY_MARKER ? ", ours" : kbd->flags & LLKHF_INJECTED ? ", inj." : "",
@@ -194,6 +206,9 @@ static LRESULT processKey(int nCode, WPARAM wParam, LPARAM lParam) {
 		}
 		else if (isUp && nKey == VK_F23) {
 			kbdup(VK_RWIN); // TODO: see above
+			// The real Left Win and Shift ups come before this one. If one was missed (e.g. the hook was skipped while
+			// debugging), the flag would eat the next real release of that key, leaving it stuck in Windows even after we quit
+			eatNextLwin = eatNextLshift = false;
 			return 1;
 		}
 	}
@@ -210,14 +225,14 @@ static LRESULT processKey(int nCode, WPARAM wParam, LPARAM lParam) {
 		static DWORD pressTime = 0;
 		// A tap on right Shift (no other key, short enough) opens the context menu
 		if (nKey == VK_RSHIFT) {
-			if (wParam == WM_KEYDOWN) {
+			if (isDownWithoutAlt) {
 				if (!rShiftIsDown) { // Not on auto-repeat
 					pressedAnotherKeySince = false;
 					pressTime = kbd->time;
 				}
 				rShiftIsDown = true;
 			}
-			else if (wParam == WM_KEYUP) {
+			else if (isUpWithoutAlt) {
 				rShiftIsDown = false;
 				if (!pressedAnotherKeySince && kbd->time - pressTime < TAP_MAX_DURATION_MS) {
 					TaskManager::RunLater([] {
@@ -229,7 +244,7 @@ static LRESULT processKey(int nCode, WPARAM wParam, LPARAM lParam) {
 				}
 			}
 		}
-		else if (wParam == WM_KEYDOWN && nKey != VK_LSHIFT) // Note: you can tap rshift while holding lshift, which shows the classic or extended context menu
+		else if (isDownWithoutAlt && nKey != VK_LSHIFT) // Note: you can tap rshift while holding lshift, which shows the classic or extended context menu
 			pressedAnotherKeySince = true;
 	}
 
@@ -245,12 +260,10 @@ static LRESULT processKey(int nCode, WPARAM wParam, LPARAM lParam) {
 			// Prevent native keys from working, except with CapsLock (which is when we send our translations)
 			if (preventNativeKeys && !capsIsDown && isDown && (nKey == VK_PRIOR || nKey == VK_NEXT || nKey == VK_HOME || nKey == VK_END)) return 1;
 
-			if (pressed.matches(Mod::Caps) && nKey == VK_INSERT) {
-				if (wParam == WM_KEYDOWN) {
-					preventNativeKeys = preventNativeKeys == 0 ? 1 : 0;
-					StatusWindow::showMessage(preventNativeKeys ? "PgUp/PgDown/Home/End blocked: use CapsLock + arrows only" : "PgUp/PgDown/Home/End restored", 2000);
-					saveRegistryBackedVars();
-				}
+			if (isDown && pressed.matches(Mod::Caps) && nKey == VK_INSERT) {
+				preventNativeKeys = preventNativeKeys == 0 ? 1 : 0;
+				StatusWindow::showMessage(preventNativeKeys ? "PgUp/PgDown/Home/End blocked: use CapsLock + arrows only" : "PgUp/PgDown/Home/End restored", 2000);
+				saveRegistryBackedVars();
 				return 1;
 			}
 		}
@@ -259,6 +272,9 @@ static LRESULT processKey(int nCode, WPARAM wParam, LPARAM lParam) {
 			if (isDown && !capsIsDown) { // Not on auto-repeat
 				pressedAnotherKeySince = false;
 				capsPressTime = kbd->time;
+				// In case an arrow release was missed, which would leave its translation pressed. An arrow still held
+				// is translated again on its next auto-repeat.
+				releaseTranslatedArrows();
 			}
 			const bool quickEnough = config.capsLock == CapsLockMode::No || kbd->time - capsPressTime < TAP_MAX_DURATION_MS;
 			if (capsIsDown && isUp && !pressedAnotherKeySince && quickEnough && config.capsLock != CapsLockMode::Disable) {
@@ -271,16 +287,13 @@ static LRESULT processKey(int nCode, WPARAM wParam, LPARAM lParam) {
 		}
 
 		// Caps+arrows. An arrow stays translated until released, even if Caps is released first
-		static bool translated[4]; // Left, Up, Right, Down (VK order)
-		if (config.capsPageControls && nKey >= VK_LEFT && nKey <= VK_DOWN && ((capsIsDown && isDown) || translated[nKey - VK_LEFT])) {
-			static const int targets[] = { VK_HOME, VK_PRIOR, VK_END, VK_NEXT };
-			translated[nKey - VK_LEFT] = isDown;
+		if (config.capsPageControls && nKey >= VK_LEFT && nKey <= VK_DOWN && ((capsIsDown && isDown) || translatedArrows[nKey - VK_LEFT])) {
+			translatedArrows[nKey - VK_LEFT] = isDown;
 			// Sent without our marker, so that we process them too (e.g. Ctrl+Win+PgUp with useSoftMediaKeys)
 			MySendInput({
-				{ .type = INPUT_KEYBOARD, .ki = { .wVk = WORD(targets[nKey - VK_LEFT]), .dwFlags = DWORD(isDown ? 0 : KEYEVENTF_KEYUP) } },
+				{ .type = INPUT_KEYBOARD, .ki = { .wVk = WORD(arrowTargets[nKey - VK_LEFT]), .dwFlags = DWORD(isDown ? 0 : KEYEVENTF_KEYUP) } },
 			}, false);
-			// The arrow key-up goes through: harmless, and the arrow can't stick if it was pressed before Caps
-			if (isDown) return 1;
+			if (isDown) return 1; // the arrow's release is eaten in LowLevelKeyboardProc, like for any key whose press was eaten
 		}
 
 		if (config.capsDesktopSwitcher && capsIsDown) {
@@ -307,8 +320,8 @@ static LRESULT processKey(int nCode, WPARAM wParam, LPARAM lParam) {
 		return 1;
 	}
 
-	// Before the remote desktop check: what was pressed locally (e.g. the Left Ctrl added to Right Alt) must be released,
-	// even if a remote desktop got the focus in the meantime
+	// Before the remote desktop check: the Left Ctrl added to Right Alt must be released, even if a remote desktop got
+	// the focus in the meantime
 	if (!config.altGrMappings.entries.empty() && isUp && altGrTranslator.processKeyUp(nKey)) return 1;
 
 	// From there on, do not execute while in a remote desktop environment
@@ -321,59 +334,38 @@ static LRESULT processKey(int nCode, WPARAM wParam, LPARAM lParam) {
 
 	// capsLock "media": while Caps Lock is on, Space and F5-F12 work as media keys without Ctrl+Win, and letters are blocked
 	const bool mediaMode = config.capsLock == CapsLockMode::Media && (GetKeyState(VK_CAPITAL) & 1) && pressed.matches(0, Mod::Shift);
-	if (mediaMode && nKey == VK_SPACE) {
-		if (isDown) kbdpress(VK_MEDIA_PLAY_PAUSE);
+	// Like everywhere, only presses are eaten here; their releases are eaten in LowLevelKeyboardProc
+	if (mediaMode && isDown && nKey == VK_SPACE) {
+		kbdpress(VK_MEDIA_PLAY_PAUSE);
 		return 1;
 	}
-	if (mediaMode && nKey >= 'A' && nKey <= 'Z') {
-		if (isDown) StatusWindow::ShowBlocked(); // reminds that the mode is on
+	if (mediaMode && isDown && nKey >= 'A' && nKey <= 'Z') {
+		StatusWindow::ShowBlocked(); // reminds that the mode is on
 		return 1;
 	}
 
 	// External monitor brightness change
-	if (config.brightnessControl && (pressed.matches(Mod::Ctrl | Mod::Win, Mod::Shift) || mediaMode)) {
+	if (isDown && config.brightnessControl && (pressed.matches(Mod::Ctrl | Mod::Win, Mod::Shift) || mediaMode)) {
+		const int qty = pressed.shift() ? 1 : config.brightnessIncrementQuantity;
 		if (nKey == VK_F9) {
-			if (isDown) {
-				int qty = pressed.shift() ? 1 : config.brightnessIncrementQuantity;
-				TaskManager::RunLater([qty] { Monitor::decreaseBrightnessBy(qty); });
-			}
+			TaskManager::RunLater([qty] { Monitor::decreaseBrightnessBy(qty); });
 			return 1;
 		}
 		else if (nKey == VK_F10) {
-			if (isDown) {
-				int qty = pressed.shift() ? 1 : config.brightnessIncrementQuantity;
-				TaskManager::RunLater([qty] { Monitor::increaseBrightnessBy(qty); });
-			}
+			TaskManager::RunLater([qty] { Monitor::increaseBrightnessBy(qty); });
 			return 1;
 		}
 	}
 
-	if ((config.useSoftMediaKeys && pressed.matches(Mod::Ctrl | Mod::Win, Mod::Shift)) || mediaMode) {
-		if (nKey == VK_F5) {
-			if (isDown) kbdpress(VK_MEDIA_STOP);
-			return 1;
-		}
-		else if (nKey == VK_F6) {
-			if (isDown) kbdpress(VK_MEDIA_PREV_TRACK);
-			return 1;
-		}
-		else if (nKey == VK_F7) {
-			if (isDown) kbdpress(VK_MEDIA_NEXT_TRACK);
-			return 1;
-		}
-		else if (nKey == VK_F8) {
-			if (isDown) kbdpress(VK_MEDIA_PLAY_PAUSE);
-			return 1;
-		}
-		else if (nKey == VK_F11) {
-			auto qty = pressed.shift() ? 1 : config.volumeIncrementQuantity;
-			if (isDown) TaskManager::RunLater([qty] { AudioMixer::decrementVolume(qty); });
-			return 1;
-		}
-		else if (nKey == VK_F12) {
-			auto qty = pressed.shift() ? 1 : config.volumeIncrementQuantity;
-			if (isDown) TaskManager::RunLater([qty] { AudioMixer::incrementVolume(qty); });
-			return 1;
+	if (isDown && ((config.useSoftMediaKeys && pressed.matches(Mod::Ctrl | Mod::Win, Mod::Shift)) || mediaMode)) {
+		const auto qty = pressed.shift() ? 1 : config.volumeIncrementQuantity;
+		switch (nKey) {
+			case VK_F5: kbdpress(VK_MEDIA_STOP); return 1;
+			case VK_F6: kbdpress(VK_MEDIA_PREV_TRACK); return 1;
+			case VK_F7: kbdpress(VK_MEDIA_NEXT_TRACK); return 1;
+			case VK_F8: kbdpress(VK_MEDIA_PLAY_PAUSE); return 1;
+			case VK_F11: TaskManager::RunLater([qty] { AudioMixer::decrementVolume(qty); }); return 1;
+			case VK_F12: TaskManager::RunLater([qty] { AudioMixer::incrementVolume(qty); }); return 1;
 		}
 	}
 
@@ -461,7 +453,7 @@ static LRESULT processKey(int nCode, WPARAM wParam, LPARAM lParam) {
 		}
 
 		//static bool injectReturnAfterWinB = false;
-		//if (pressed.matches(Mod::Win) && wParam == WM_KEYDOWN && nKey == 'B') {
+		//if (pressed.matches(Mod::Win) && isDownWithoutAlt && nKey == 'B') {
 		//	injectReturnAfterWinB = true;
 		//}
 		//else if (!pressed.win() && injectReturnAfterWinB) {
@@ -561,17 +553,17 @@ static LRESULT processKey(int nCode, WPARAM wParam, LPARAM lParam) {
 
 	// LWin+[0-9] -> Ctrl+Win+[0-9]
 	if (config.noNumPad && !pressed.rCtrl) {
-		if (pressed.lWin && nKey >= '0' && nKey <= '9' && wParam == WM_KEYDOWN) {
+		if (pressed.lWin && nKey >= '0' && nKey <= '9' && isDownWithoutAlt) {
 			if (!pressed.shift() && !pressed.ctrl() && config.multiDesktopLikeApplicationSwitcher) {
 				kbddown(VK_RCONTROL);
-				kbddown(nKey);
+				kbdpress(nKey); // the real release of the digit is eaten, as its press was
 				kbdup(VK_RCONTROL);
 				return 1;
 			}
 		}
 	}
 
-	if (wParam == WM_KEYDOWN && nKey == config.alternateWinKey && config.alternateWinKey != 0) {
+	if (isDownWithoutAlt && nKey == config.alternateWinKey && config.alternateWinKey != 0) {
 		Desktop::ShowStartMenu();
 		return 1;
 	}
@@ -583,16 +575,16 @@ static LRESULT processKey(int nCode, WPARAM wParam, LPARAM lParam) {
 
 		if (pressed.win() && !isWinKey) {
 			if (nKey == config.disableWinKey) {
-				if (wParam == WM_KEYDOWN) {
+				if (isDown) {
 					Desktop::ShowStartMenu();
+					return 1;
 				}
-				return 1;
 			}
 			else {
 				eatNextWinKey = false;
 			}
 		}
-		else if (isWinKey && wParam == WM_KEYUP) {
+		else if (isWinKey && isUpWithoutAlt) {
 			if (eatNextWinKey) {
 				// Quickly tap Ctrl
 				MySendInput({
@@ -609,25 +601,25 @@ static LRESULT processKey(int nCode, WPARAM wParam, LPARAM lParam) {
 		//` = OEM_3 (0xC0)
 		if (nKey == VK_OEM_3 && !pressed.ctrl()) {
 			// SYSKEYDOWN means Alt is pressed
-			if (wParam == WM_SYSKEYDOWN) {
+			if (isSysDown) {
 				kbddown(VK_RCONTROL);
 				kbdpress(VK_TAB);
 				kbdup(VK_RCONTROL);
+				// Do not propagate the ` char (its release is eaten in LowLevelKeyboardProc)
+				return 1;
 			}
-			// Do not propagate the ` char
-			if (wParam == WM_SYSKEYDOWN || wParam == WM_SYSKEYUP) return 1;
 		}
 	}
 
 	//if (config.disableWinTabAnimation) {
-	//	if (nKey == VK_TAB && pressed.win() && wParam == WM_KEYDOWN) {
+	//	if (nKey == VK_TAB && pressed.win() && isDownWithoutAlt) {
 	//		// Must be run in the main thread because it calls SetTimer!
 	//		disableAnimationsForDurationOfWinTab();
 	//	}
 	//}
 
 	if (nKey >= VK_NUMPAD0 && nKey <= VK_NUMPAD9 && config.multiDesktopLikeApplicationSwitcher) {
-		if (wParam == WM_KEYDOWN && pressed.ctrl()) {
+		if (isDownWithoutAlt && pressed.ctrl()) {
 			int taskId = nKey - VK_NUMPAD0 + '0';
 			bool needsWin = !pressed.win();
 			// Ctrl+Win+[taskId]
@@ -643,13 +635,31 @@ static LRESULT processKey(int nCode, WPARAM wParam, LPARAM lParam) {
 }
 
 LRESULT CALLBACK LowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam) {
-	const LRESULT result = processKey(nCode, wParam, lParam);
+	LRESULT result = processKey(nCode, wParam, lParam);
+
+	// A key whose presses were all eaten gets its release eaten too, and a key with a press (or auto-repeat) that reached
+	// Windows gets its release through. Otherwise Windows would consider it held, even after we quit: e.g. when the
+	// modifiers changed between the press and the release. The handlers only decide for presses (except for remappings,
+	// which eat both and send their own), and the presses we send ourselves don't count.
+	const KBDLLHOOKSTRUCT* kbd = (const KBDLLHOOKSTRUCT*)lParam;
+	const bool isDown = wParam == WM_KEYDOWN || wParam == WM_SYSKEYDOWN;
+	if (nCode == HC_ACTION && kbd->dwExtraInfo != ROXXOR_KEY_MARKER) {
+		static bool held[256], windowsSawPress[256];
+		const BYTE vkCode = LOBYTE(kbd->vkCode);
+		if (isDown) {
+			if (!held[vkCode]) windowsSawPress[vkCode] = false; // not an auto-repeat
+			held[vkCode] = true;
+			windowsSawPress[vkCode] |= result == 0;
+		}
+		else {
+			if (held[vkCode] && !windowsSawPress[vkCode]) result = 1;
+			held[vkCode] = false;
+		}
+	}
 
 	// Any Caps Lock press that reaches Windows toggles it, whether it's a real one or one we sent
-	const KBDLLHOOKSTRUCT* kbd = (const KBDLLHOOKSTRUCT*)lParam;
 	if ((config.capsLock == CapsLockMode::Notify || config.capsLock == CapsLockMode::Media) && nCode == HC_ACTION && kbd->vkCode == VK_CAPITAL && result == 0) {
 		static bool capsIsDown = false;
-		const bool isDown = wParam == WM_KEYDOWN || wParam == WM_SYSKEYDOWN;
 		if (isDown && !capsIsDown) { // Not on auto-repeat
 			// Windows hasn't applied the toggle yet, so the new state is the opposite of the current one
 			const bool enabled = !(GetKeyState(VK_CAPITAL) & 1);
@@ -663,6 +673,7 @@ LRESULT CALLBACK LowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam) {
 
 static void cancelAllKeys() {
 	for (BYTE vkCode : ModifierState::keys) kbdup(vkCode);
+	releaseTranslatedArrows();
 	pressed.reset();
 }
 

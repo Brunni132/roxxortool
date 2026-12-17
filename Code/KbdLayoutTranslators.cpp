@@ -24,15 +24,18 @@ bool LayoutTranslator::processKeyUp(int vkCode) {
 			didForcePressLCtrl = false;
 			kbdup(VK_LCONTROL);
 		}
-		return false;
 	}
-	auto it = std::find(keysToEatOnPressup.begin(), keysToEatOnPressup.end(), vkCode);
-	if (it == keysToEatOnPressup.end()) return false;
-	keysToEatOnPressup.erase(it);
-	return true;
+	// The releases of the keys whose press was eaten are eaten in KbdHook's LowLevelKeyboardProc
+	return false;
 }
 
 bool LayoutTranslator::processKeyDown(int vkCode, bool shiftPressed) {
+	// If the release of Right Alt was missed (e.g. the hook was skipped while debugging), the Left Ctrl added for it would stay
+	// pressed. Right Alt goes through to Windows, so its state there is reliable.
+	if (didForcePressLCtrl && vkCode != VK_RMENU && GetAsyncKeyState(VK_RMENU) >= 0) {
+		didForcePressLCtrl = isRAltDown = false;
+		kbdup(VK_LCONTROL);
+	}
 	if (vkCode == VK_RMENU) {
 		isRAltDown = true;
 		// On a layout without AltGr, makes right Alt behave like AltGr (= Ctrl+Alt), so that it doesn't open menus
@@ -50,7 +53,6 @@ bool LayoutTranslator::processKeyDown(int vkCode, bool shiftPressed) {
 			if (!keyTypes(vkCode, entry.key)) continue;
 			if (entry.deadKeyOutcomes.empty()) type(entry.text, shiftPressed);
 			else pendingDeadKey = &entry; // Wait for the next key
-			keysToEatOnPressup.push_back(vkCode);
 			return true;
 		}
 		return false;
@@ -62,7 +64,6 @@ bool LayoutTranslator::processKeyDown(int vkCode, bool shiftPressed) {
 	for (const AltGrMapping::Outcome& outcome : deadKey.deadKeyOutcomes) {
 		if (!keyTypes(vkCode, outcome.key)) continue;
 		type(outcome.text, shiftPressed);
-		keysToEatOnPressup.push_back(vkCode);
 		return true;
 	}
 	// Not listed: type the dead key's own text, followed by the key itself (e.g. `x)
