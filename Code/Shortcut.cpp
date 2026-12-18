@@ -14,6 +14,10 @@ static const struct { const char* name; BYTE vkCode; } keyNames[] = {
 	{ "Home", VK_HOME }, { "End", VK_END }, { "PgUp", VK_PRIOR }, { "PageUp", VK_PRIOR }, { "PgDn", VK_NEXT }, { "PageDown", VK_NEXT },
 	{ "Left", VK_LEFT }, { "Up", VK_UP }, { "Right", VK_RIGHT }, { "Down", VK_DOWN },
 	{ "PrintScreen", VK_SNAPSHOT }, { "Pause", VK_PAUSE }, { "ContextMenu", VK_APPS },
+	// Punctuation keys, named after the US layout: on others, the same physical key may print another character
+	{ "Period", VK_OEM_PERIOD }, { "Dot", VK_OEM_PERIOD }, { "Comma", VK_OEM_COMMA }, { "Minus", VK_OEM_MINUS }, { "Plus", VK_OEM_PLUS },
+	{ "Oem1", VK_OEM_1 }, { "Oem2", VK_OEM_2 }, { "Oem3", VK_OEM_3 }, { "Oem4", VK_OEM_4 }, { "Oem5", VK_OEM_5 },
+	{ "Oem6", VK_OEM_6 }, { "Oem7", VK_OEM_7 }, { "Oem8", VK_OEM_8 }, { "Oem102", VK_OEM_102 },
 };
 
 // Keys used for typing or moving around, which would be eaten everywhere if a shortcut used them alone
@@ -23,7 +27,8 @@ static bool needsModifier(BYTE vkCode) {
 		case VK_HOME: case VK_END: case VK_PRIOR: case VK_NEXT: case VK_LEFT: case VK_UP: case VK_RIGHT: case VK_DOWN:
 			return true;
 		default:
-			return (vkCode >= 'A' && vkCode <= 'Z') || (vkCode >= '0' && vkCode <= '9');
+			return (vkCode >= 'A' && vkCode <= 'Z') || (vkCode >= '0' && vkCode <= '9')
+				|| (vkCode >= VK_OEM_1 && vkCode <= VK_OEM_3) || (vkCode >= VK_OEM_4 && vkCode <= VK_OEM_8) || vkCode == VK_OEM_102;
 	}
 }
 
