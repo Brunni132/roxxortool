@@ -12,7 +12,8 @@ static const struct { const char* name; int flag; BYTE vkCode; } modifierNames[]
 };
 constexpr int modifierCount = int(std::size(modifierNames));
 
-// Keys that are not a letter, a digit or a function key (the first name of a key is the one written)
+// Keys that are not a letter, a digit or a function key (the first name of a key is the one written).
+// Any other key can be given by its virtual-key code, like 0xC1.
 static const struct { const char* name; BYTE vkCode; } keyNames[] = {
 	{ "Esc", VK_ESCAPE }, { "Escape", VK_ESCAPE }, { "Space", VK_SPACE }, { "Tab", VK_TAB }, { "Enter", VK_RETURN },
 	{ "Backspace", VK_BACK }, { "Insert", VK_INSERT }, { "Delete", VK_DELETE }, { "Del", VK_DELETE },
@@ -21,8 +22,10 @@ static const struct { const char* name; BYTE vkCode; } keyNames[] = {
 	{ "PrintScreen", VK_SNAPSHOT }, { "Pause", VK_PAUSE }, { "ContextMenu", VK_APPS },
 	// Punctuation keys, named after the US layout: on others, the same physical key may print another character
 	{ "Period", VK_OEM_PERIOD }, { "Dot", VK_OEM_PERIOD }, { "Comma", VK_OEM_COMMA }, { "Minus", VK_OEM_MINUS }, { "Plus", VK_OEM_PLUS },
-	{ "Oem1", VK_OEM_1 }, { "Oem2", VK_OEM_2 }, { "Oem3", VK_OEM_3 }, { "Oem4", VK_OEM_4 }, { "Oem5", VK_OEM_5 },
-	{ "Oem6", VK_OEM_6 }, { "Oem7", VK_OEM_7 }, { "Oem8", VK_OEM_8 }, { "Oem102", VK_OEM_102 },
+	{ "Semicolon", VK_OEM_1 }, { "Slash", VK_OEM_2 }, { "Backquote", VK_OEM_3 }, { "LeftBracket", VK_OEM_4 },
+	{ "Backslash", VK_OEM_5 }, { "RightBracket", VK_OEM_6 }, { "Quote", VK_OEM_7 },
+	// Not on a US keyboard: Oem102 is the extra key next to left Shift on European keyboards (<> on many)
+	{ "Oem8", VK_OEM_8 }, { "Oem102", VK_OEM_102 },
 };
 
 // Keys used for typing or moving around, which would be eaten everywhere if a shortcut used them alone
@@ -46,6 +49,12 @@ static BYTE keyFromName(const std::string& name) {
 		const int number = atoi(name.c_str() + 1);
 		if (number >= 1 && number <= 24 && std::to_string(number) == name.substr(1)) return BYTE(VK_F1 + number - 1);
 	}
+	// A virtual-key code: 0x01 to 0xFE
+	if (name.size() >= 3 && name.size() <= 4 && name[0] == '0' && tolower((unsigned char)name[1]) == 'x'
+		&& isxdigit((unsigned char)name[2]) && (name.size() == 3 || isxdigit((unsigned char)name[3]))) {
+		const long code = strtol(name.c_str() + 2, nullptr, 16);
+		if (code >= 0x01 && code <= 0xFE) return BYTE(code);
+	}
 	for (const auto& key : keyNames)
 		if (!_stricmp(key.name, name.c_str())) return key.vkCode;
 	return 0;
@@ -57,7 +66,9 @@ static std::string nameOfKey(BYTE vkCode) {
 	if (vkCode >= VK_F1 && vkCode <= VK_F24) return "F" + std::to_string(vkCode - VK_F1 + 1);
 	for (const auto& key : keyNames)
 		if (key.vkCode == vkCode) return key.name;
-	return "?";
+	char code[5];
+	sprintf_s(code, "0x%02X", vkCode);
+	return code;
 }
 
 Shortcut::Shortcut(const char* text) {
@@ -79,8 +90,11 @@ bool Shortcut::parse(const char* text, Shortcut& result, std::string& error) {
 
 		if (plus == std::string::npos) {
 			result.vkCode = keyFromName(part);
-			if (!result.vkCode) error = "unknown key \"" + part + "\" in \"" + text + "\"";
-			else if (!result.modifiers && needsModifier(result.vkCode)) error = "\"" + std::string(text) + "\" needs at least one modifier (Ctrl, Win, Alt, Shift or Caps), as the key is used for typing";
+			const BYTE vk = result.vkCode;
+			if (!vk) error = "unknown key \"" + part + "\" in \"" + text + "\"";
+			else if ((vk >= VK_SHIFT && vk <= VK_MENU) || vk == VK_CAPITAL || vk == VK_LWIN || vk == VK_RWIN || (vk >= VK_LSHIFT && vk <= VK_RMENU))
+				error = "\"" + part + "\" in \"" + text + "\" is a modifier: write it before the key, like \"RShift+F1\"";
+			else if (!result.modifiers && needsModifier(vk)) error = "\"" + std::string(text) + "\" needs at least one modifier (Ctrl, Win, Alt, Shift or Caps), as the key is used for typing";
 			if (!error.empty()) result = Shortcut();
 			return error.empty();
 		}
