@@ -137,6 +137,13 @@ static LRESULT processKey(int nCode, WPARAM wParam, LPARAM lParam) {
 	const bool isUpWithoutAlt = wParam == WM_KEYUP, isSysUp = wParam == WM_SYSKEYUP;
 	const bool isDown = isDownWithoutAlt || isSysDown, isUp = isUpWithoutAlt || isSysUp;
 
+	// The shortcut's key is eaten, so with Win alone, its release would open the Start menu
+	auto shortcutPressed = [&](const Shortcut& shortcut) {
+		if (!isDown || !shortcut.matches(nKey, pressed)) return false;
+		if (shortcut.modifiers == Mod::Win) preventStartMenu();
+		return true;
+	};
+
 #ifdef _DEBUG
 	{
 		const char* type = isDownWithoutAlt ? "🔽" : isUpWithoutAlt ? "🔼" : isSysDown ? "S🔽" : isSysUp ? "S🔼" : "?";
@@ -193,7 +200,7 @@ static LRESULT processKey(int nCode, WPARAM wParam, LPARAM lParam) {
 		}
 	}
 
-	if (isDown && config.focusTaskbarWith.matches(nKey, pressed)) {
+	if (shortcutPressed(config.focusTaskbarWith)) {
 		kbdpress(VK_ESCAPE);
 		TaskManager::RunLaterOnSameThread([] { Desktop::FocusTaskBar(); });
 		return 1;
@@ -298,7 +305,7 @@ static LRESULT processKey(int nCode, WPARAM wParam, LPARAM lParam) {
 		if (nKey == VK_CAPITAL) return 1;
 	}
 
-	if (isDown && config.toggleMicWith.matches(nKey, pressed)) {
+	if (shortcutPressed(config.toggleMicWith)) {
 		TaskManager::RunLater(AudioMixer::toggleMicrophone);
 		return 1;
 	}
@@ -353,14 +360,14 @@ static LRESULT processKey(int nCode, WPARAM wParam, LPARAM lParam) {
 	}
 
 	// Insert -> start screen saver & lock
-	if (isDown && config.startScreenSaverWith.matches(nKey, pressed)) {
+	if (shortcutPressed(config.startScreenSaverWith)) {
 		//LockMachineOnNextAction();
 		PostMessage(GetForegroundWindow(), WM_SYSCOMMAND, SC_SCREENSAVE, 0); // Doesn't block the hook
 		return 1;
 	}
 
 	// Ctrl+H -> toggle hide/show hidden folders
-	if (isDown && config.toggleHideFoldersWith.matches(nKey, pressed)) {
+	if (shortcutPressed(config.toggleHideFoldersWith)) {
 		if (WindowsExplorer::isActive()) {
 			WindowsExplorer::toggleShowHideFolders();
 			// Refresh the explorer
@@ -386,7 +393,7 @@ static LRESULT processKey(int nCode, WPARAM wParam, LPARAM lParam) {
 	}
 
 	// Reexecute ourselves on Ctrl+Win+R
-	if (isDown && config.settingsMenuWith.matches(nKey, pressed)) {
+	if (shortcutPressed(config.settingsMenuWith)) {
 #ifdef _DEBUG
 		const WindowAttributes window(GetForegroundWindow());
 		printf("Current wnd class: %s, title: %s%s\n", window.getClassName(), window.getTitle(), ForegroundWindow::isRemoteDesktop() ? " (Remote Desktop)" : "");
@@ -439,27 +446,22 @@ static LRESULT processKey(int nCode, WPARAM wParam, LPARAM lParam) {
 	}
 
 	// ShellExecute is slow and uses COM, which is refused from within the hook
-	if (isDown && config.openQuickAccessWith.matches(nKey, pressed)) {
-		preventStartMenu();
+	if (shortcutPressed(config.openQuickAccessWith)) {
 		TaskManager::RunLater(WindowsExplorer::showQuickAccessWindow);
 		return 1;
 	}
 
-	if (isDown && config.openUserFolderWith.matches(nKey, pressed)) {
-		preventStartMenu();
+	if (shortcutPressed(config.openUserFolderWith)) {
 		TaskManager::RunLater(WindowsExplorer::showHomeFolderWindow);
 		return 1;
 	}
 
-	if (isDown && config.openThisPcWith.matches(nKey, pressed)) {
-		preventStartMenu();
+	if (shortcutPressed(config.openThisPcWith)) {
 		TaskManager::RunLater(WindowsExplorer::showThisPcWindow);
 		return 1;
 	}
 
-	if (isDown && config.minimizeWindowWith.matches(nKey, pressed)) {
-		preventStartMenu();
-
+	if (shortcutPressed(config.minimizeWindowWith)) {
 		HWND hWnd = GetForegroundWindow();
 		if (!shouldIgnoreWindow(hWnd)) {
 			ShowWindowAsync(hWnd, SW_MINIMIZE); // Doesn't wait for the window, which may be hung
@@ -467,9 +469,7 @@ static LRESULT processKey(int nCode, WPARAM wParam, LPARAM lParam) {
 		return 1;
 	}
 
-	if (isDown && config.closeWindowWith.matches(nKey, pressed)) {
-		preventStartMenu();
-
+	if (shortcutPressed(config.closeWindowWith)) {
 		HWND hWnd = GetForegroundWindow();
 		if (!shouldIgnoreWindow(hWnd)) {
 			// Posted: waiting would block us on windows that ask to save changes (SublimeText) or are hung
@@ -493,7 +493,7 @@ static LRESULT processKey(int nCode, WPARAM wParam, LPARAM lParam) {
 		return 1;
 	}
 
-	if (isDown && config.suspendSystemWith.matches(nKey, pressed)) {
+	if (shortcutPressed(config.suspendSystemWith)) {
 		// Not from the hook: it only returns after resume, and Windows can drop a hook that takes too long
 		TaskManager::RunLater([] { SetSuspendState(false, false, false); });
 		return 1;
@@ -539,7 +539,7 @@ static LRESULT processKey(int nCode, WPARAM wParam, LPARAM lParam) {
 	}
 
 	// Extra responsive version (shows win menu on key down)
-	if (isDown && config.replaceStartMenuWith.matches(nKey, pressed)) {
+	if (shortcutPressed(config.replaceStartMenuWith)) {
 		Desktop::ShowStartMenu();
 		return 1;
 	}

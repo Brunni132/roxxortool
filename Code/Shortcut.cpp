@@ -13,7 +13,7 @@ static const struct { const char* name; BYTE vkCode; } keyNames[] = {
 	{ "Backspace", VK_BACK }, { "Insert", VK_INSERT }, { "Delete", VK_DELETE }, { "Del", VK_DELETE },
 	{ "Home", VK_HOME }, { "End", VK_END }, { "PgUp", VK_PRIOR }, { "PageUp", VK_PRIOR }, { "PgDn", VK_NEXT }, { "PageDown", VK_NEXT },
 	{ "Left", VK_LEFT }, { "Up", VK_UP }, { "Right", VK_RIGHT }, { "Down", VK_DOWN },
-	{ "PrintScreen", VK_SNAPSHOT }, { "Pause", VK_PAUSE }, { "Apps", VK_APPS },
+	{ "PrintScreen", VK_SNAPSHOT }, { "Pause", VK_PAUSE }, { "ContextMenu", VK_APPS },
 };
 
 // Keys used for typing or moving around, which would be eaten everywhere if a shortcut used them alone
