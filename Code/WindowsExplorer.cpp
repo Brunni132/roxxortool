@@ -47,3 +47,7 @@ void WindowsExplorer::showQuickAccessWindow() {
 	// Quick Access (named Home on Windows 11)
 	ShellExecuteA(NULL, "open", "shell:::{679f85cb-0220-4080-b29b-5540cc05aab6}", NULL, NULL, SW_SHOW);
 }
+
+void WindowsExplorer::showThisPcWindow() {
+	ShellExecuteA(NULL, "open", "shell:::{20D04FE0-3AEA-1069-A2D8-08002B30309D}", NULL, NULL, SW_SHOW);
+}

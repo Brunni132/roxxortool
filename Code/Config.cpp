@@ -28,6 +28,7 @@ void Config::process(ProcessContext& context, JsonNode *obj, JsonWriterNode *ser
 		|| DEFINE_PROPERTY(toggleDarkTheme, ThemeToggle::Both)
 		|| DEFINE_PROPERTY(openQuickAccessWith, Shortcut(""))
 		|| DEFINE_PROPERTY(openUserFolderWith, Shortcut(""))
+		|| DEFINE_PROPERTY(openThisPcWith, Shortcut(""))
 		|| DEFINE_PROPERTY(toggleHideFoldersWith, Shortcut("Ctrl+H"))
 		|| DEFINE_PROPERTY(contextMenuWith, Key(""))
 		|| DEFINE_PROPERTY(contextMenuOpensExtendedMenu, false)

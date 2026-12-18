@@ -451,6 +451,12 @@ static LRESULT processKey(int nCode, WPARAM wParam, LPARAM lParam) {
 		return 1;
 	}
 
+	if (isDown && config.openThisPcWith.matches(nKey, pressed)) {
+		preventStartMenu();
+		TaskManager::RunLater(WindowsExplorer::showThisPcWindow);
+		return 1;
+	}
+
 	if (isDown && config.minimizeWindowWith.matches(nKey, pressed)) {
 		preventStartMenu();
 

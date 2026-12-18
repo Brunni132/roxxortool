@@ -66,6 +66,7 @@ struct Config: public RefClass {
 	bool contextMenuOpensExtendedMenu;
 	Shortcut openQuickAccessWith;
 	Shortcut openUserFolderWith;
+	Shortcut openThisPcWith;
 	bool selectLastTaskWithWinT;
 	// Sends Ctrl+Caps after Win+Space or Left Alt + Left Shift
 	bool selectHiraganaByDefault;

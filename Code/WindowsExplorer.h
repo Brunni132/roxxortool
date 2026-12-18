@@ -4,4 +4,5 @@ namespace WindowsExplorer {
 	extern bool isActive();
 	extern void showHomeFolderWindow();
 	extern void showQuickAccessWindow();
+	extern void showThisPcWindow();
 }
