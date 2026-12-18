@@ -114,10 +114,8 @@ JsonWriterNode Shortcut::toJson() const {
 	return JsonWriterNode("\"" + toString() + "\"");
 }
 
-// Modifiers as keys. Without a side, Win, Ctrl and Shift are the right ones, and Alt the left one, as the right one is AltGr
-// on many layouts (which adds a Ctrl).
+// Modifiers as keys always have a side
 static const struct { const char* name; BYTE vkCode; } modifierKeyNames[] = {
-	{ "Win", VK_RWIN }, { "Ctrl", VK_RCONTROL }, { "Shift", VK_RSHIFT }, { "Alt", VK_LMENU },
 	{ "LWin", VK_LWIN }, { "RWin", VK_RWIN }, { "LCtrl", VK_LCONTROL }, { "RCtrl", VK_RCONTROL },
 	{ "LShift", VK_LSHIFT }, { "RShift", VK_RSHIFT }, { "LAlt", VK_LMENU }, { "RAlt", VK_RMENU },
 };
@@ -138,7 +136,7 @@ bool Key::parse(const char* text, Key& result, std::string& error) {
 	for (const auto& modifier : modifierKeyNames)
 		if (!_stricmp(modifier.name, name.c_str())) result.vkCode = modifier.vkCode;
 	if (!result.vkCode) result.vkCode = keyFromName(name);
-	if (!result.vkCode) error = "unknown key \"" + name + "\" (expected a single key such as \"Win\", \"Ctrl\" or \"F13\")";
+	if (!result.vkCode) error = "unknown key \"" + name + "\" (expected a single key such as \"RWin\", \"LShift\" or \"F13\")";
 	return result.vkCode != 0;
 }
 
@@ -151,7 +149,7 @@ std::string Key::toString() const {
 
 bool Key::fromJson(const JsonValue& value, Key& result, std::string& error) {
 	if (value.getTag() != JSON_TAG_STRING) {
-		error = "expected a key such as \"Win\", or \"\" for none";
+		error = "expected a key such as \"RWin\", or \"\" for none";
 		return false;
 	}
 	return parse(value.toString(), result, error);

@@ -24,9 +24,8 @@ struct Shortcut {
 	JsonWriterNode toJson() const;
 };
 
-// A single key to send, written like "Win" or "F13" in config.json. Unlike Shortcut, any key is accepted, including a
-// modifier alone: "Win", "Ctrl" and "Shift" are the right ones, "Alt" the left one, and "LWin", "RCtrl"... pick a side.
-// An empty string means none.
+// A single key, written like "RWin" or "F13" in config.json. Unlike Shortcut, any key is accepted, including a modifier
+// alone, which must then have a side: "LWin", "RCtrl", "RShift"... An empty string means none.
 struct Key {
 	BYTE vkCode = 0; // 0 if none
 
