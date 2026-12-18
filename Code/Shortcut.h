@@ -19,8 +19,9 @@ struct Shortcut {
 	static bool parse(const char* text, Shortcut& result, std::string& error);
 	std::string toString() const;
 
-	// Whether this key, with the modifiers currently pressed, triggers the shortcut
-	bool matches(DWORD vkCode, const ModifierState& pressed) const;
+	// Whether this key, with the modifiers currently pressed, triggers the shortcut. The `allowed` modifiers (Mod:: flags)
+	// may be pressed too.
+	bool matches(DWORD vkCode, const ModifierState& pressed, int allowed = 0) const;
 
 	static bool fromJson(const JsonValue& value, Shortcut& result, std::string& error);
 	JsonWriterNode toJson() const;

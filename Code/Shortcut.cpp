@@ -112,10 +112,10 @@ std::string Shortcut::toString() const {
 	return text + nameOfKey(vkCode);
 }
 
-bool Shortcut::matches(DWORD vkCode, const ModifierState& pressed) const {
+bool Shortcut::matches(DWORD vkCode, const ModifierState& pressed, int allowed) const {
 	if (!this->vkCode || vkCode != this->vkCode) return false;
 	// Right Alt comes with a Left Ctrl on AltGr layouts (and with altGrMappings), so Ctrl doesn't prevent Alt shortcuts
-	const int allowed = (modifiers & Mod::Alt) ? Mod::Ctrl : 0;
+	if (modifiers & Mod::Alt) allowed |= Mod::Ctrl;
 	for (int i = 0; i < modifierCount; i++)
 		if ((sides & 1 << i) && !pressed.isDown(modifierNames[i].vkCode)) return false;
 	return pressed.matches(modifiers, allowed);

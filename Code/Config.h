@@ -37,7 +37,7 @@ struct Config: public RefClass {
 	int scrollAccelerationBaseValue;
 	bool altTabWithMouseButtons;
 	// Brightness control if a monitor supporting DDC/CI is connected.
-	bool brightnessControl;
+	Shortcut decreaseBrightnessWith, increaseBrightnessWith;
 	int brightnessIncrementQuantity;
 	// Keep the current brightness in cache for the following duration before rereading it (milliseconds)
 	long brightnessCacheDuration;
@@ -52,8 +52,7 @@ struct Config: public RefClass {
 	Shortcut toggleMicWith;
 	// What the "Toggle dark/light theme" button of the Ctrl+Win+R menu affects: "both" (apps and Windows/taskbar) or "appsonly"
 	ThemeToggle toggleDarkTheme;
-	// Ctrl+Win+Home: stop, End: play/pause, PgUp: previous, PgDn: next, F5: stop, F6: previous track, F7: next track, F8: play/pause, F11/F12 for volume down/up.
-	bool useSoftMediaKeys;
+	Shortcut decreaseVolumeWith, increaseVolumeWith, stopMediaWith, previousTrackWith, nextTrackWith, playPauseWith;
 	bool switchAppsWithCtrlNumpad;
 	// Uses LWin+[0-9] instead of Ctrl+[num0-num9] to switch tasks
 	bool noNumPad;

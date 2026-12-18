@@ -153,9 +153,14 @@ static LRESULT processKey(int nCode, WPARAM wParam, LPARAM lParam) {
 	const bool isUpWithoutAlt = wParam == WM_KEYUP, isSysUp = wParam == WM_SYSKEYUP;
 	const bool isDown = isDownWithoutAlt || isSysDown, isUp = isUpWithoutAlt || isSysUp;
 
+	// Keys sent by the Caps layer (Caps+arrows) come while Caps is held: shortcuts still match them
+	int capsLayerAllowed = 0;
+	for (int i = 0; i < 4; i++)
+		if (translatedArrows[i] && nKey == arrowTargets[i] && (kbd->flags & LLKHF_INJECTED)) capsLayerAllowed = Mod::Caps;
+
 	// The shortcut's key is eaten, so with Win alone, its release would open the Start menu
-	auto shortcutPressed = [&](const Shortcut& shortcut) {
-		if (!isDown || !shortcut.matches(nKey, pressed)) return false;
+	auto shortcutPressed = [&](const Shortcut& shortcut, int allowed = 0) {
+		if (!isDown || !shortcut.matches(nKey, pressed, allowed | capsLayerAllowed)) return false;
 		if (shortcut.modifiers == Mod::Win) preventStartMenu();
 		return true;
 	};
@@ -305,7 +310,7 @@ static LRESULT processKey(int nCode, WPARAM wParam, LPARAM lParam) {
 		// Caps+arrows. An arrow stays translated until released, even if Caps is released first
 		if (config.capsPageControls && nKey >= VK_LEFT && nKey <= VK_DOWN && ((capsIsDown && isDown) || translatedArrows[nKey - VK_LEFT])) {
 			translatedArrows[nKey - VK_LEFT] = isDown;
-			// Sent without our marker, so that we process them too (e.g. Ctrl+Win+PgUp with useSoftMediaKeys)
+			// Sent without our marker, so that we process them too (e.g. a shortcut like Ctrl+Win+PgUp)
 			MySendInput({
 				{ .type = INPUT_KEYBOARD, .ki = { .wVk = WORD(arrowTargets[nKey - VK_LEFT]), .dwFlags = DWORD(isDown ? 0 : KEYEVENTF_KEYUP) } },
 			}, false);
@@ -360,29 +365,42 @@ static LRESULT processKey(int nCode, WPARAM wParam, LPARAM lParam) {
 		return 1;
 	}
 
-	// External monitor brightness change
-	if (isDown && config.brightnessControl && (pressed.matches(Mod::Ctrl | Mod::Win, Mod::Shift) || mediaMode)) {
-		const int qty = pressed.shift() ? 1 : config.brightnessIncrementQuantity;
-		if (nKey == VK_F9) {
-			TaskManager::RunLater([qty] { Monitor::decreaseBrightnessBy(qty); });
-			return 1;
-		}
-		else if (nKey == VK_F10) {
-			TaskManager::RunLater([qty] { Monitor::increaseBrightnessBy(qty); });
-			return 1;
-		}
+	// Brightness, volume and media: Shift may be held too (finer steps for brightness and volume), and in media mode,
+	// the shortcut's key works alone
+	auto mediaShortcutPressed = [&](const Shortcut& shortcut) {
+		return shortcutPressed(shortcut, Mod::Shift) || (isDown && mediaMode && shortcut.vkCode && nKey == shortcut.vkCode);
+	};
+	if (mediaShortcutPressed(config.decreaseBrightnessWith)) {
+		TaskManager::RunLater([] { Monitor::decreaseBrightnessBy(pressed.shift() ? 1 : config.brightnessIncrementQuantity); });
+		return 1;
 	}
-
-	if (isDown && ((config.useSoftMediaKeys && pressed.matches(Mod::Ctrl | Mod::Win, Mod::Shift)) || mediaMode)) {
-		const auto qty = pressed.shift() ? 1 : config.volumeIncrementQuantity;
-		switch (nKey) {
-			case VK_F5: kbdpress(VK_MEDIA_STOP); return 1;
-			case VK_F6: kbdpress(VK_MEDIA_PREV_TRACK); return 1;
-			case VK_F7: kbdpress(VK_MEDIA_NEXT_TRACK); return 1;
-			case VK_F8: kbdpress(VK_MEDIA_PLAY_PAUSE); return 1;
-			case VK_F11: TaskManager::RunLater([qty] { AudioMixer::decrementVolume(qty); }); return 1;
-			case VK_F12: TaskManager::RunLater([qty] { AudioMixer::incrementVolume(qty); }); return 1;
-		}
+	if (mediaShortcutPressed(config.increaseBrightnessWith)) {
+		TaskManager::RunLater([] { Monitor::increaseBrightnessBy(pressed.shift() ? 1 : config.brightnessIncrementQuantity); });
+		return 1;
+	}
+	if (mediaShortcutPressed(config.decreaseVolumeWith)) {
+		TaskManager::RunLater([] { AudioMixer::decrementVolume(pressed.shift() ? 1 : config.volumeIncrementQuantity); });
+		return 1;
+	}
+	if (mediaShortcutPressed(config.increaseVolumeWith)) {
+		TaskManager::RunLater([] { AudioMixer::incrementVolume(pressed.shift() ? 1 : config.volumeIncrementQuantity); });
+		return 1;
+	}
+	if (mediaShortcutPressed(config.stopMediaWith)) {
+		kbdpress(VK_MEDIA_STOP);
+		return 1;
+	}
+	if (mediaShortcutPressed(config.previousTrackWith)) {
+		kbdpress(VK_MEDIA_PREV_TRACK);
+		return 1;
+	}
+	if (mediaShortcutPressed(config.nextTrackWith)) {
+		kbdpress(VK_MEDIA_NEXT_TRACK);
+		return 1;
+	}
+	if (mediaShortcutPressed(config.playPauseWith)) {
+		kbdpress(VK_MEDIA_PLAY_PAUSE);
+		return 1;
 	}
 
 	// Insert -> start screen saver & lock
@@ -427,24 +445,6 @@ static LRESULT processKey(int nCode, WPARAM wParam, LPARAM lParam) {
 
 		TaskManager::RunLaterOnSameThread(QuickMenuWindow::show);
 		return 1;
-	}
-
-	// Caps allowed -> case where we use capsPageControl to do Ctrl+Win+Caps+Up to do Ctrl+Win+PgUp (previous song)
-	if (config.useSoftMediaKeys && isDown && pressed.matches(Mod::Ctrl | Mod::Win, Mod::Caps)) {
-		switch (nKey) {
-			case VK_HOME:
-				kbdpress(VK_MEDIA_STOP);
-				return 1;
-			case VK_END:
-				kbdpress(VK_MEDIA_PLAY_PAUSE);
-				return 1;
-			case VK_PRIOR:
-				kbdpress(VK_MEDIA_PREV_TRACK);
-				return 1;
-			case VK_NEXT:
-				kbdpress(VK_MEDIA_NEXT_TRACK);
-				return 1;
-		}
 	}
 
 	if (config.selectLastTaskWithWinT) {
@@ -684,7 +684,7 @@ void KbdHook::start() {
 		g_desktopSwitchHook = SetWinEventHook(EVENT_SYSTEM_DESKTOPSWITCH, EVENT_SYSTEM_DESKTOPSWITCH,
 			NULL, onWinEvent, 0, 0, WINEVENT_OUTOFCONTEXT);
 	}
-	if (config.brightnessControl)
+	if (config.decreaseBrightnessWith.vkCode || config.increaseBrightnessWith.vkCode)
 		Monitor::init();
 }
 
