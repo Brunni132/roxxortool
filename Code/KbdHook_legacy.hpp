@@ -1,4 +1,16 @@
 // Helpers not used anymore, or only by the legacy code below
+static void sendAltShift() {
+	// Replace by Alt+Shift
+	bool needLWin = pressed.lWin, needRWin = pressed.rWin;
+	kbddown(VK_LMENU);
+	if (needLWin) kbdup(VK_LWIN);
+	if (needRWin) kbdup(VK_RWIN);
+	kbdpress(VK_LSHIFT);
+	if (needLWin) kbddown(VK_LWIN);
+	if (needRWin) kbddown(VK_RWIN);
+	kbdup(VK_LMENU);
+}
+
 void sendNextPageCommand() {
 	bool needsAlt = !pressed.alt();
 	if (needsAlt) kbddown(VK_LMENU);

@@ -15,9 +15,6 @@
 #include "PowrProf.h"
 #include "ForegroundWindow.h"
 
-// A key (or mouse button) held for less than this is a tap, longer is a hold. Used to "cancel" caps lock & right shift unless the press is short.
-constexpr DWORD TAP_MAX_DURATION_MS = 300;
-
 static const char* PREVENT_NATIVE_KEYS_VALUE = "PreventNativeKeys";
 static DWORD preventNativeKeys = false;
 
@@ -54,18 +51,6 @@ static void switchToHiraganaAsync() {
 	TaskManager::RunNamedLater(TASKID_SWITCH_TO_HIRAGANA, [] {
 		switchToHiragana();
 	}, config.selectHiraganaDelay);
-}
-
-static void sendAltShift() {
-	// Replace by Alt+Shift
-	bool needLWin = pressed.lWin, needRWin = pressed.rWin;
-	kbddown(VK_LMENU);
-	if (needLWin) kbdup(VK_LWIN);
-	if (needRWin) kbdup(VK_RWIN);
-	kbdpress(VK_LSHIFT);
-	if (needLWin) kbddown(VK_LWIN);
-	if (needRWin) kbddown(VK_RWIN);
-	kbdup(VK_LMENU);
 }
 
 void preventStartMenu() { // use that when releasing the Win key
@@ -353,7 +338,8 @@ static LRESULT processKey(int nCode, WPARAM wParam, LPARAM lParam) {
 	if (config.altGrMappingsEnabled && !config.altGrMappings.entries.empty() && isDown && altGrTranslator.processKeyDown(nKey, pressed.shift())) return 1;
 
 
-	// capsLock "media": while Caps Lock is on, Space and F5-F12 work as media keys without Ctrl+Win, and letters are blocked
+	// capsLock "media": while Caps Lock is on, Space plays/pauses, the keys of the brightness, volume and media shortcuts
+	// work alone (below), and letters are blocked
 	const bool mediaMode = config.capsLock == CapsLockMode::Media && (GetKeyState(VK_CAPITAL) & 1) && pressed.matches(0, Mod::Shift);
 	// Like everywhere, only presses are eaten here; their releases are eaten in LowLevelKeyboardProc
 	if (mediaMode && isDown && nKey == VK_SPACE) {
@@ -403,7 +389,7 @@ static LRESULT processKey(int nCode, WPARAM wParam, LPARAM lParam) {
 		return 1;
 	}
 
-	// Insert -> start screen saver & lock
+	// Start the screen saver (and lock, if Windows is set to)
 	if (shortcutPressed(config.startScreenSaverWith)) {
 		//LockMachineOnNextAction();
 		PostMessage(GetForegroundWindow(), WM_SYSCOMMAND, SC_SCREENSAVE, 0); // Doesn't block the hook
