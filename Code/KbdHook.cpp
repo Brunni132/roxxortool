@@ -128,9 +128,6 @@ static void CALLBACK onWinEvent(HWINEVENTHOOK, DWORD event, HWND hWnd, LONG, LON
 
 // Returns 0 if the key goes on to Windows (as CallNextHookEx), nonzero if it's eaten
 static LRESULT processKey(int nCode, WPARAM wParam, LPARAM lParam) {
-	// Not something for us
-	if (nCode != HC_ACTION) return CallNextHookEx(NULL, nCode, wParam, lParam);
-
 	KBDLLHOOKSTRUCT* kbd = (KBDLLHOOKSTRUCT*)lParam;
 	DWORD nKey = kbd->vkCode;
 	// "Sys" events are the ones with Alt held (or F10)
@@ -616,6 +613,9 @@ static LRESULT processKey(int nCode, WPARAM wParam, LPARAM lParam) {
 }
 
 LRESULT CALLBACK LowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam) {
+	// Not something for us
+	if (nCode != HC_ACTION) return CallNextHookEx(NULL, nCode, wParam, lParam);
+
 	LRESULT result = processKey(nCode, wParam, lParam);
 
 	// A key whose presses were all eaten gets its release eaten too, and a key with a press (or auto-repeat) that reached
@@ -624,7 +624,7 @@ LRESULT CALLBACK LowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam) {
 	// which eat both and send their own), and the presses we send ourselves don't count.
 	const KBDLLHOOKSTRUCT* kbd = (const KBDLLHOOKSTRUCT*)lParam;
 	const bool isDown = wParam == WM_KEYDOWN || wParam == WM_SYSKEYDOWN;
-	if (nCode == HC_ACTION && kbd->dwExtraInfo != ROXXOR_KEY_MARKER) {
+	if (kbd->dwExtraInfo != ROXXOR_KEY_MARKER) {
 		static bool held[256], windowsSawPress[256];
 		const BYTE vkCode = LOBYTE(kbd->vkCode);
 		if (isDown) {
@@ -639,7 +639,7 @@ LRESULT CALLBACK LowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam) {
 	}
 
 	// Any Caps Lock press that reaches Windows toggles it, whether it's a real one or one we sent
-	if ((config.capsLock == CapsLockMode::Notify || config.capsLock == CapsLockMode::Media) && nCode == HC_ACTION && kbd->vkCode == VK_CAPITAL && result == 0) {
+	if ((config.capsLock == CapsLockMode::Notify || config.capsLock == CapsLockMode::Media) && kbd->vkCode == VK_CAPITAL && result == 0) {
 		static bool capsIsDown = false;
 		if (isDown && !capsIsDown) { // Not on auto-repeat
 			// Windows hasn't applied the toggle yet, so the new state is the opposite of the current one
