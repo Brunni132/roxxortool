@@ -147,8 +147,9 @@ static LRESULT CALLBACK WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM l
 	case WM_KEYDOWN:
 		showFocus = true;
 		if (wParam == VK_ESCAPE) DestroyWindow(hWnd);
+		else if (wParam == VK_TAB) focused = (focused + (GetKeyState(VK_SHIFT) < 0 ? ITEM_COUNT - 1 : 1)) % ITEM_COUNT;
 		else if (wParam == VK_LEFT) focused = (focused + ITEM_COUNT - 1) % ITEM_COUNT;
-		else if (wParam == VK_RIGHT || wParam == VK_TAB) focused = (focused + 1) % ITEM_COUNT;
+		else if (wParam == VK_RIGHT) focused = (focused + 1) % ITEM_COUNT;
 		else if (wParam == VK_RETURN || wParam == VK_SPACE) {
 			run(focused);
 			return 0;
@@ -183,7 +184,7 @@ static LRESULT CALLBACK WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM l
 
 void QuickMenuWindow::show() {
 	if (window) {
-		SetForegroundWindow(window);
+		DestroyWindow(window); // a second press closes it
 		return;
 	}
 
