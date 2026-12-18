@@ -104,6 +104,20 @@ static void releaseTranslatedArrows() {
 static HWINEVENTHOOK g_desktopSwitchHook;
 static bool resetCapsLayer; // set when a Caps Lock release may have been missed
 
+// The contextMenuWith key is eaten on press, so that a tap only sends the context menu key (e.g. no Shift tap reaching a
+// remote desktop). It's sent once we know it's not a tap: held long enough, or with another
+// key (not with a click or scroll: hold it longer for these).
+enum class HeldBack { None, Pending, Sent };
+static HeldBack contextMenuKey = HeldBack::None;
+
+// False if the key wasn't held back
+static bool sendHeldBackKey() {
+	if (contextMenuKey != HeldBack::Pending) return false;
+	contextMenuKey = HeldBack::Sent;
+	kbddown(config.contextMenuWith.vkCode);
+	return true;
+}
+
 #ifndef EVENT_SYSTEM_DESKTOPSWITCH
 #define EVENT_SYSTEM_DESKTOPSWITCH 0x0020 // Windows 8 and later; never sent on Windows 7
 #endif
@@ -122,6 +136,8 @@ static void CALLBACK onWinEvent(HWINEVENTHOOK, DWORD event, HWND hWnd, LONG, LON
 	if (forgetCaps) {
 		releaseTranslatedArrows();
 		resetCapsLayer = true;
+		if (contextMenuKey == HeldBack::Sent) kbdup(config.contextMenuWith.vkCode);
+		contextMenuKey = HeldBack::None;
 	}
 }
 
@@ -206,22 +222,25 @@ static LRESULT processKey(int nCode, WPARAM wParam, LPARAM lParam) {
 		return 1;
 	}
 
-	// Injected keys (e.g. from Chrome Remote Desktop) are ignored: the machine they come from already handles right Shift
-	if (config.contextMenuWith.vkCode && !(kbd->flags & LLKHF_INJECTED)) {
-		static bool rShiftIsDown = false, pressedAnotherKeySince = false;
+	// A tap on the contextMenuWith key (no other key, short enough) opens the context menu, see HeldBack
+	if (config.contextMenuWith.vkCode) {
 		static DWORD pressTime = 0;
-		// A tap on right Shift (no other key, short enough) opens the context menu
+		static int pressCount = 0;
 		if (nKey == config.contextMenuWith.vkCode) {
-			if (isDownWithoutAlt) {
-				if (!rShiftIsDown) { // Not on auto-repeat
-					pressedAnotherKeySince = false;
+			if (isDown) {
+				if (contextMenuKey == HeldBack::None) { // Not on auto-repeat
+					contextMenuKey = HeldBack::Pending;
 					pressTime = kbd->time;
+					if (isSysDown) sendHeldBackKey(); // With Alt (Alt+Shift switches the layout)
+					else TaskManager::RunLaterOnSameThread([count = ++pressCount] {
+						if (count == pressCount) sendHeldBackKey();
+					}, TAP_MAX_DURATION_MS);
 				}
-				rShiftIsDown = true;
+				return 1;
 			}
-			else if (isUpWithoutAlt) {
-				rShiftIsDown = false;
-				if (!pressedAnotherKeySince && kbd->time - pressTime < TAP_MAX_DURATION_MS) {
+			else if (isUp && contextMenuKey != HeldBack::None) {
+				if (contextMenuKey == HeldBack::Sent) kbdup(nKey);
+				else if (kbd->time - pressTime < TAP_MAX_DURATION_MS) {
 					TaskManager::RunLater([] {
 						bool needsLeftShift = config.contextMenuOpensExtendedMenu && !pressed.lShift;
 						if (needsLeftShift) kbddown(VK_LSHIFT);
@@ -229,10 +248,17 @@ static LRESULT processKey(int nCode, WPARAM wParam, LPARAM lParam) {
 						if (needsLeftShift) kbdup(VK_LSHIFT);
 					});
 				}
+				contextMenuKey = HeldBack::None;
+				return 1;
 			}
 		}
-		else if (isDownWithoutAlt && nKey != VK_LSHIFT) // Note: you can tap rshift while holding lshift, which shows the classic or extended context menu
-			pressedAnotherKeySince = true;
+		// Note: you can tap right Shift while holding left Shift, which shows the classic or extended context menu.
+		// Keys sent from the hook come after the current one, so it's sent again after the held back key, through the hook.
+		else if (isDown && nKey != VK_LSHIFT && sendHeldBackKey()) {
+			const DWORD flags = (kbd->flags & LLKHF_EXTENDED) ? KEYEVENTF_EXTENDEDKEY : 0;
+			MySendInput({ { .type = INPUT_KEYBOARD, .ki = { .wVk = WORD(nKey), .wScan = WORD(kbd->scanCode), .dwFlags = flags } } }, false);
+			return 1;
+		}
 	}
 
 	// CapsLock used as a modifier. It is always eaten, and replayed on release (unless capsLock is "disable") only if it was
