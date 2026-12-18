@@ -163,8 +163,7 @@ static void sc_get(MonitorInfo *mi, HANDLE hPhysicalMonitor, MONITORINFO *monito
 }
 
 /**
- * Write the current status of the structure to a monitor. Shows the current
- * brightness on that screen.
+ * Write the current status of the structure to a monitor.
  * @param mi [IN] information to set. Only currentBrightness is used
  * @param hPhysicalMonitor handle to the physical monitor on which to apply the modification
  * @param monitorInfo info about the physical monitor on which to apply the modification
@@ -184,7 +183,6 @@ static void sc_set(MonitorInfo *mi, HANDLE hPhysicalMonitor, MONITORINFO *monito
 		else if (config.useDdcCi) {
 			SetMonitorBrightness(hPhysicalMonitor, monitorBrightness);
 		}
-		StatusWindow::showBrightness(mi->currentBrightness);
 		mi->lastBrightness = mi->currentBrightness;
 	}
 }
@@ -234,6 +232,7 @@ static void changeBrightnessBy(int by) {
 		mi->currentBrightness = max(mi->minBrightness, min(mi->maxBrightness, mi->currentBrightness + by));
 		if (mi->lastBrightness != mi->currentBrightness)
 			sc_set(mi, hPhysicalMonitor, &monitorInfo);
+		StatusWindow::showBrightness(mi->currentBrightness); // Even if already at the limit
 	}
 	if (monitors) {
 		DestroyPhysicalMonitors(numMonitors, monitors); // closes the handles only
