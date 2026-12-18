@@ -8,6 +8,8 @@
 #include "MouseHook.h"
 #include "StatusWindow.h"
 #include "Utilities.h"
+#include <atomic>
+#include <thread>
 
 static void killAlreadyExisting() {
 	TCHAR szFileName[MAX_PATH];
@@ -62,12 +64,17 @@ void Main::editConfigThenRelaunch() {
 }
 
 void Main::editConfigAndRelaunch() {
-	KbdHook::terminate();
-	MouseHook::terminate();
+	// The app keeps running meanwhile. Opened once: a second editor would relaunch the app twice
+	static std::atomic<bool> editorOpen = false;
+	if (editorOpen.exchange(true)) return;
 	if (StatusWindow::verboseStatusMessages) {
 		StatusWindow::showMessage("The app will restart after you close the text editor", 2000);
 	}
-	TaskManager::RunLater(editConfigThenRelaunch);
+	// Not on the worker thread, which would be blocked until the editor is closed
+	std::thread([] {
+		editConfigThenRelaunch();
+		editorOpen = false;
+	}).detach();
 }
 
 int APIENTRY WinMain(HINSTANCE hInstance,
