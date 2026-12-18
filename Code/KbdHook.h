@@ -26,7 +26,13 @@ struct ModifierState {
 
 	// Ignores keys that are not modifiers
 	void update(DWORD vkCode, bool isDown) {
-		if (bool* flag = flagFor(vkCode)) *flag = isDown;
+		if (auto flag = flagFor(vkCode)) this->*flag = isDown;
+	}
+
+	// Whether this modifier key is pressed (false for other keys)
+	bool isDown(DWORD vkCode) const {
+		auto flag = flagFor(vkCode);
+		return flag && this->*flag;
 	}
 
 	void reset() { *this = {}; }
@@ -41,17 +47,17 @@ struct ModifierState {
 	}
 
 private:
-	bool* flagFor(DWORD vkCode) {
+	static bool ModifierState::* flagFor(DWORD vkCode) {
 		switch (vkCode) {
-			case VK_LCONTROL: return &lCtrl;
-			case VK_RCONTROL: return &rCtrl;
-			case VK_LWIN: return &lWin;
-			case VK_RWIN: return &rWin;
-			case VK_LSHIFT: return &lShift;
-			case VK_RSHIFT: return &rShift;
-			case VK_LMENU: return &lAlt;
-			case VK_RMENU: return &rAlt;
-			case VK_CAPITAL: return &caps;
+			case VK_LCONTROL: return &ModifierState::lCtrl;
+			case VK_RCONTROL: return &ModifierState::rCtrl;
+			case VK_LWIN: return &ModifierState::lWin;
+			case VK_RWIN: return &ModifierState::rWin;
+			case VK_LSHIFT: return &ModifierState::lShift;
+			case VK_RSHIFT: return &ModifierState::rShift;
+			case VK_LMENU: return &ModifierState::lAlt;
+			case VK_RMENU: return &ModifierState::rAlt;
+			case VK_CAPITAL: return &ModifierState::caps;
 			default: return nullptr;
 		}
 	}

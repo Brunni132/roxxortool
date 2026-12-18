@@ -2,10 +2,15 @@
 #include "Shortcut.h"
 #include "KbdHook.h"
 
-// In the order they are written
-static const struct { const char* name; int flag; } modifierNames[] = {
-	{ "Ctrl", Mod::Ctrl }, { "Win", Mod::Win }, { "Alt", Mod::Alt }, { "Shift", Mod::Shift }, { "Caps", Mod::Caps },
+// In the order they are written. With a side, the modifier must be that key (Shortcut::sides).
+static const struct { const char* name; int flag; BYTE vkCode; } modifierNames[] = {
+	{ "Ctrl", Mod::Ctrl, 0 }, { "LCtrl", Mod::Ctrl, VK_LCONTROL }, { "RCtrl", Mod::Ctrl, VK_RCONTROL },
+	{ "Win", Mod::Win, 0 }, { "LWin", Mod::Win, VK_LWIN }, { "RWin", Mod::Win, VK_RWIN },
+	{ "Alt", Mod::Alt, 0 }, { "LAlt", Mod::Alt, VK_LMENU }, { "RAlt", Mod::Alt, VK_RMENU },
+	{ "Shift", Mod::Shift, 0 }, { "LShift", Mod::Shift, VK_LSHIFT }, { "RShift", Mod::Shift, VK_RSHIFT },
+	{ "Caps", Mod::Caps, 0 },
 };
+constexpr int modifierCount = int(std::size(modifierNames));
 
 // Keys that are not a letter, a digit or a function key (the first name of a key is the one written)
 static const struct { const char* name; BYTE vkCode; } keyNames[] = {
@@ -80,23 +85,30 @@ bool Shortcut::parse(const char* text, Shortcut& result, std::string& error) {
 			return error.empty();
 		}
 
-		int flag = 0;
-		for (const auto& modifier : modifierNames)
-			if (!_stricmp(modifier.name, part.c_str())) flag = modifier.flag;
-		if (!flag) {
-			error = "unknown modifier \"" + part + "\" in \"" + text + "\" (expected Ctrl, Win, Alt, Shift or Caps)";
+		int index = -1;
+		for (int i = 0; i < modifierCount; i++)
+			if (!_stricmp(modifierNames[i].name, part.c_str())) index = i;
+		if (index < 0) {
+			error = "unknown modifier \"" + part + "\" in \"" + text + "\" (expected Ctrl, Win, Alt, Shift or Caps, or one side like RWin)";
 			return false;
 		}
-		result.modifiers |= flag;
+		result.modifiers |= modifierNames[index].flag;
+		if (modifierNames[index].vkCode) result.sides |= 1 << index;
 		remaining.erase(0, plus + 1);
 	}
 }
 
 std::string Shortcut::toString() const {
 	if (!vkCode) return "";
+	int sidedFlags = 0;
+	for (int i = 0; i < modifierCount; i++)
+		if (sides & 1 << i) sidedFlags |= modifierNames[i].flag;
 	std::string text;
-	for (const auto& modifier : modifierNames)
-		if (modifiers & modifier.flag) text += std::string(modifier.name) + "+";
+	for (int i = 0; i < modifierCount; i++) {
+		const auto& modifier = modifierNames[i];
+		const bool written = modifier.vkCode ? (sides & 1 << i) != 0 : (modifiers & modifier.flag) && !(sidedFlags & modifier.flag);
+		if (written) text += std::string(modifier.name) + "+";
+	}
 	return text + nameOfKey(vkCode);
 }
 
@@ -104,6 +116,8 @@ bool Shortcut::matches(DWORD vkCode, const ModifierState& pressed) const {
 	if (!this->vkCode || vkCode != this->vkCode) return false;
 	// Right Alt comes with a Left Ctrl on AltGr layouts (and with altGrMappings), so Ctrl doesn't prevent Alt shortcuts
 	const int allowed = (modifiers & Mod::Alt) ? Mod::Ctrl : 0;
+	for (int i = 0; i < modifierCount; i++)
+		if ((sides & 1 << i) && !pressed.isDown(modifierNames[i].vkCode)) return false;
 	return pressed.matches(modifiers, allowed);
 }
 
@@ -119,12 +133,6 @@ JsonWriterNode Shortcut::toJson() const {
 	return JsonWriterNode("\"" + toString() + "\"");
 }
 
-// Modifiers as keys always have a side
-static const struct { const char* name; BYTE vkCode; } modifierKeyNames[] = {
-	{ "LWin", VK_LWIN }, { "RWin", VK_RWIN }, { "LCtrl", VK_LCONTROL }, { "RCtrl", VK_RCONTROL },
-	{ "LShift", VK_LSHIFT }, { "RShift", VK_RSHIFT }, { "LAlt", VK_LMENU }, { "RAlt", VK_RMENU },
-};
-
 Key::Key(const char* text) {
 	std::string error;
 	const bool valid = parse(text, *this, error);
@@ -138,8 +146,9 @@ bool Key::parse(const char* text, Key& result, std::string& error) {
 	std::string name = text;
 	name.erase(0, name.find_first_not_of(' '));
 	name.erase(name.find_last_not_of(' ') + 1);
-	for (const auto& modifier : modifierKeyNames)
-		if (!_stricmp(modifier.name, name.c_str())) result.vkCode = modifier.vkCode;
+	// Modifiers as keys always have a side
+	for (const auto& modifier : modifierNames)
+		if (modifier.vkCode && !_stricmp(modifier.name, name.c_str())) result.vkCode = modifier.vkCode;
 	if (!result.vkCode) result.vkCode = keyFromName(name);
 	if (!result.vkCode) error = "unknown key \"" + name + "\" (expected a single key such as \"RWin\", \"LShift\" or \"F13\")";
 	return result.vkCode != 0;
@@ -147,7 +156,7 @@ bool Key::parse(const char* text, Key& result, std::string& error) {
 
 std::string Key::toString() const {
 	if (!vkCode) return "";
-	for (const auto& modifier : modifierKeyNames)
+	for (const auto& modifier : modifierNames)
 		if (modifier.vkCode == vkCode) return modifier.name;
 	return nameOfKey(vkCode);
 }

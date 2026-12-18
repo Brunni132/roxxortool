@@ -4,11 +4,13 @@
 
 struct ModifierState;
 
-// A key combination, written like "Ctrl+Win+R" in config.json: modifiers (Ctrl, Win, Alt, Shift, Caps) then a key, in any
-// case. Keys used for typing (letters, digits, arrows, Space...) need a modifier. An empty string leaves it unassigned.
+// A key combination, written like "Ctrl+Win+R" in config.json: modifiers (Ctrl, Win, Alt, Shift, Caps, or one side like
+// RWin) then a key, in any case. Keys used for typing (letters, digits, arrows, Space...) need a modifier. An empty string
+// leaves it unassigned.
 struct Shortcut {
 	BYTE vkCode = 0; // 0 if unassigned
 	int modifiers = 0; // Mod:: flags
+	int sides = 0; // modifiers that must be one side (e.g. RWin, which also sets Mod::Win): bits of Shortcut.cpp's modifierNames
 
 	Shortcut() = default;
 	Shortcut(const char* text); // for defaults: the text must be valid
