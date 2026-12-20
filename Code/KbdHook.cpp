@@ -575,18 +575,20 @@ static LRESULT processKey(int nCode, WPARAM wParam, LPARAM lParam) {
 		}
 	}
 
-	if (config.altGraveToStickyAltTab) {
-		//` = OEM_3 (0xC0)
-		if (nKey == VK_OEM_3 && !pressed.ctrl()) {
-			// SYSKEYDOWN means Alt is pressed
-			if (isSysDown) {
-				kbddown(VK_RCONTROL);
-				kbdpress(VK_TAB);
-				kbdup(VK_RCONTROL);
-				// Do not propagate the ` char (its release is eaten in LowLevelKeyboardProc)
-				return 1;
-			}
-		}
+	// Ctrl+Alt+Tab: the Alt+Tab switcher, which stays open without holding Alt. Pressed again, it moves to the next window.
+	if (shortcutPressed(config.stickyAltTabWith)) {
+		const bool needsCtrl = !pressed.ctrl(), needsAlt = !pressed.alt();
+		if (needsCtrl) kbddown(VK_RCONTROL);
+		if (needsAlt) kbddown(VK_LMENU);
+		kbdpress(VK_TAB);
+		if (needsAlt) kbdup(VK_LMENU);
+		if (needsCtrl) kbdup(VK_RCONTROL);
+		return 1;
+	}
+
+	if (shortcutPressed(config.taskViewWith)) {
+		Desktop::ShowTaskView();
+		return 1;
 	}
 
 	//if (config.disableWinTabAnimation) {

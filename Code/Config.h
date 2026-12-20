@@ -77,7 +77,7 @@ struct Config: public RefClass {
 	Shortcut toggleHideFoldersWith;
 	// Start screensaver using Insert key
 	Shortcut startScreenSaverWith;
-	bool altGraveToStickyAltTab;
+	Shortcut stickyAltTabWith, taskViewWith;
 	CapsLockMode capsLock;
 	bool capsPageControls;
 	// CapsLock+J/K: previous/next virtual desktop, CapsLock+I: task view

@@ -36,6 +36,7 @@ void WindowsExplorer::toggleShowHideFolders() {
 void WindowsExplorer::showHomeFolderWindow() {
 	TCHAR szHomeDirBuf[MAX_PATH] = { 0 };
 	HANDLE hToken = 0;
+	StatusWindow::showMessage("Home folder", 1000);
 	OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &hToken);
 	DWORD BufSize = MAX_PATH;
 	GetUserProfileDirectory(hToken, szHomeDirBuf, &BufSize);
@@ -44,10 +45,12 @@ void WindowsExplorer::showHomeFolderWindow() {
 }
 
 void WindowsExplorer::showQuickAccessWindow() {
+	StatusWindow::showMessage("Quick access", 1000);
 	// Quick Access (named Home on Windows 11)
 	ShellExecuteA(NULL, "open", "shell:::{679f85cb-0220-4080-b29b-5540cc05aab6}", NULL, NULL, SW_SHOW);
 }
 
 void WindowsExplorer::showThisPcWindow() {
+	StatusWindow::showMessage("This PC", 1000);
 	ShellExecuteA(NULL, "open", "shell:::{20D04FE0-3AEA-1069-A2D8-08002B30309D}", NULL, NULL, SW_SHOW);
 }
