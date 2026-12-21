@@ -82,6 +82,8 @@ struct Config: public RefClass {
 	bool capsPageControls;
 	// CapsLock+J/K: previous/next virtual desktop, CapsLock+I: task view
 	bool capsDesktopSwitcher;
+	// Seconds without any key after which the keys are resynced, as the hook may have missed some (e.g. behind an admin window)
+	float keyboardResetDelay;
 	// The Start menu only opens with this shortcut (e.g. "Win+Space"), not with a Win tap anymore
 	Shortcut replaceStartMenuWith;
 	Key replaceCopilotKeyWith; // the Copilot key sends left Win + left Shift + F23

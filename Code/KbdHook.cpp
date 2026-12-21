@@ -86,8 +86,6 @@ static void releaseTranslatedArrows() {
 		translatedArrows[i] = false;
 	}
 }
-static HWINEVENTHOOK g_desktopSwitchHook;
-static bool resetCapsLayer; // set when a Caps Lock release may have been missed
 
 // The contextMenuWith key is eaten on press, so that a tap only sends the context menu key (e.g. no Shift tap reaching a
 // remote desktop). It's sent once we know it's not a tap: held long enough, or with another
@@ -103,29 +101,6 @@ static bool sendHeldBackKey() {
 	return true;
 }
 
-#ifndef EVENT_SYSTEM_DESKTOPSWITCH
-#define EVENT_SYSTEM_DESKTOPSWITCH 0x0020 // Windows 8 and later; never sent on Windows 7
-#endif
-
-// Resyncs the keys when the hook may have missed some: modifiers can be released in another window, and while the
-// secure desktop (Ctrl+Alt+Del, UAC prompts) or an admin window is in front, the hook doesn't see the keys at all.
-// The state of Caps Lock can't be read, so it's only forgotten when coming back from where the hook was blind, rather
-// than at every window change (Caps+J switches desktops while Caps is held, for example).
-// Called on the main thread (from its message loop), like the hook. Foreground changes come from ForegroundWindow.
-static void CALLBACK onWinEvent(HWINEVENTHOOK, DWORD event, HWND hWnd, LONG, LONG, DWORD, DWORD) {
-	static bool wasHidden = false; // whether the previous foreground window was hidden from the hook
-	const bool forgetCaps = event == EVENT_SYSTEM_DESKTOPSWITCH || wasHidden;
-	if (event == EVENT_SYSTEM_FOREGROUND) wasHidden = ForegroundWindow::isHiddenFromHooks(hWnd);
-
-	pressed.resync(forgetCaps);
-	if (forgetCaps) {
-		releaseTranslatedArrows();
-		resetCapsLayer = true;
-		if (contextMenuKey == HeldBack::Sent) kbdup(config.contextMenuWith.vkCode);
-		contextMenuKey = HeldBack::None;
-	}
-}
-
 // Returns 0 if the key goes on to Windows (as CallNextHookEx), nonzero if it's eaten
 static LRESULT processKey(int nCode, WPARAM wParam, LPARAM lParam) {
 	KBDLLHOOKSTRUCT* kbd = (KBDLLHOOKSTRUCT*)lParam;
@@ -134,6 +109,20 @@ static LRESULT processKey(int nCode, WPARAM wParam, LPARAM lParam) {
 	const bool isDownWithoutAlt = wParam == WM_KEYDOWN, isSysDown = wParam == WM_SYSKEYDOWN;
 	const bool isUpWithoutAlt = wParam == WM_KEYUP, isSysUp = wParam == WM_SYSKEYUP;
 	const bool isDown = isDownWithoutAlt || isSysDown, isUp = isUpWithoutAlt || isSysUp;
+
+	// The hook may have missed keys: it sees none while an admin window or the secure desktop (UAC, Ctrl+Alt+Del, lock
+	// screen) is in front, and Windows may skip it. So after a gap, the keys are resynced before this one is processed,
+	// and what can't be read (Caps, our translations) is forgotten. No key we eat can be held through such a gap, as a
+	// held key auto-repeats (after at most 1s, Windows' longest repeat delay): keyboardResetDelay must be longer.
+	static DWORD lastKeyTime = 0;
+	const bool afterGap = kbd->time - lastKeyTime > DWORD(config.keyboardResetDelay * 1000);
+	lastKeyTime = kbd->time;
+	if (afterGap) {
+		pressed.resync(true);
+		releaseTranslatedArrows();
+		if (contextMenuKey == HeldBack::Sent) kbdup(config.contextMenuWith.vkCode);
+		contextMenuKey = HeldBack::None;
+	}
 
 	// Keys sent by the Caps layer (Caps+arrows) come while Caps is held: shortcuts still match them
 	int capsLayerAllowed = 0;
@@ -253,9 +242,7 @@ static LRESULT processKey(int nCode, WPARAM wParam, LPARAM lParam) {
 	if (config.capsPageControls || config.capsDesktopSwitcher) {
 		static bool capsIsDown = false, pressedAnotherKeySince = false;
 		static DWORD capsPressTime = 0;
-		if (resetCapsLayer) {
-			capsIsDown = resetCapsLayer = false;
-		}
+		if (afterGap) capsIsDown = false;
 
 		if (capsIsDown && isDown && nKey != VK_CAPITAL) pressedAnotherKeySince = true;
 
@@ -668,22 +655,18 @@ void KbdHook::start() {
 	loadRegistryBackedVars();
 	cancelAllKeys(); // can be useful in case the hook messed up something
 	installHook(g_hHook, WH_KEYBOARD_LL, LowLevelKeyboardProc);
-	if (!g_desktopSwitchHook) {
-		g_desktopSwitchHook = SetWinEventHook(EVENT_SYSTEM_DESKTOPSWITCH, EVENT_SYSTEM_DESKTOPSWITCH,
-			NULL, onWinEvent, 0, 0, WINEVENT_OUTOFCONTEXT);
-	}
 	if (config.decreaseBrightnessWith.vkCode || config.increaseBrightnessWith.vkCode)
 		Monitor::init();
 }
 
-void KbdHook::onForegroundWindowChange(HWND hWnd) {
-	onWinEvent(NULL, EVENT_SYSTEM_FOREGROUND, hWnd, 0, 0, 0, 0);
+// A quick return from where the hook was blind may not leave a gap. Caps is kept, as it can't be read (Caps+J switches
+// desktops while Caps is held, for example).
+void KbdHook::onForegroundWindowChange() {
+	pressed.resync(false);
 }
 
 void KbdHook::terminate() {
 	UnhookWindowsHookEx(g_hHook);
 	g_hHook = NULL;
-	if (g_desktopSwitchHook) UnhookWinEvent(g_desktopSwitchHook);
-	g_desktopSwitchHook = NULL;
 	cancelAllKeys();
 }

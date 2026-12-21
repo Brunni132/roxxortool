@@ -16,7 +16,7 @@ static bool isRemoteWindow(const WindowAttributes& hWnd) {
 }
 
 static void CALLBACK onForegroundWindowChange(HWINEVENTHOOK, DWORD, HWND hWnd, LONG, LONG, DWORD, DWORD) {
-	KbdHook::onForegroundWindowChange(hWnd);
+	KbdHook::onForegroundWindowChange();
 
 	WindowAttributes atts(hWnd);
 	// There's a bug in Windows 11 (as of december 2026) where it will send the "alt+tab" window as active last, even though we've moved to the next window.
@@ -52,31 +52,4 @@ void ForegroundWindow::terminate() {
 bool ForegroundWindow::isRemoteDesktop() {
 	if (!foregroundHook) return isRemoteWindow(GetForegroundWindow());
 	return remoteDesktopActive;
-}
-
-bool ForegroundWindow::isHiddenFromHooks(HWND hWnd) {
-	static const bool selfElevated = [] {
-		HANDLE token;
-		TOKEN_ELEVATION elevation = {};
-		DWORD size;
-		if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &token)) return false;
-		GetTokenInformation(token, TokenElevation, &elevation, sizeof(elevation), &size);
-		CloseHandle(token);
-		return elevation.TokenIsElevated != 0;
-	}();
-	if (selfElevated || !hWnd) return false;
-
-	DWORD processId = 0;
-	GetWindowThreadProcessId(hWnd, &processId);
-	HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, processId);
-	if (!process) return true;
-	HANDLE token;
-	const bool canReadToken = OpenProcessToken(process, TOKEN_QUERY, &token);
-	CloseHandle(process);
-	if (!canReadToken) return true;
-	TOKEN_ELEVATION elevation = {};
-	DWORD size;
-	const bool hidden = !GetTokenInformation(token, TokenElevation, &elevation, sizeof(elevation), &size) || elevation.TokenIsElevated;
-	CloseHandle(token);
-	return hidden;
 }

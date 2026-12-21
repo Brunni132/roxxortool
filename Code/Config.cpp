@@ -64,6 +64,7 @@ void Config::process(ProcessContext& context, JsonNode *obj, JsonWriterNode *ser
 		|| DEFINE_PROPERTY(startScreenSaverWith, Shortcut(""))
 		|| DEFINE_PROPERTY(capsPageControls, false)
 		|| DEFINE_PROPERTY(capsDesktopSwitcher, false)
+		|| DEFINE_PROPERTY(keyboardResetDelay, 1.5f)
 		|| DEFINE_PROPERTY(stickyAltTabWith, Shortcut(""))
 		|| DEFINE_PROPERTY(taskViewWith, Shortcut(""))
 		|| DEFINE_PROPERTY(japaneseWindowsKeyboard, false)

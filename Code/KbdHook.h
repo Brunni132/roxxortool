@@ -74,6 +74,6 @@ namespace KbdHook {
 	void refresh();
 	void terminate();
 	// Called by ForegroundWindow, to resync the keys the hook may have missed
-	void onForegroundWindowChange(HWND hWnd);
+	void onForegroundWindowChange();
 }
 
