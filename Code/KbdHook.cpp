@@ -162,6 +162,9 @@ static LRESULT processKey(int nCode, WPARAM wParam, LPARAM lParam) {
 		return CallNextHookEx(NULL, nCode, wParam, lParam);
 	}
 	if (isDown) lastPress = BYTE(nKey);
+	// Any key, even one handled before the Caps layer below: Caps then doesn't toggle on release
+	static bool pressedAnotherKeySinceCaps = false;
+	if (isDown && nKey != VK_CAPITAL) pressedAnotherKeySinceCaps = true;
 
 	// Keyboard translation services, must be run before everything else
 	if (config.japaneseMacBookPro || config.japaneseWindowsKeyboard || config.japaneseMacKeyboard) {
@@ -252,7 +255,8 @@ static LRESULT processKey(int nCode, WPARAM wParam, LPARAM lParam) {
 		}
 	}
 
-	// CapsLock used as a modifier. It is always eaten, so it never toggles
+	// CapsLock used as a modifier. It is always eaten, and replayed on release (unless capsLock is "disable") only if no
+	// other key was pressed in the meantime
 	if (config.capsPageControls || config.capsDesktopSwitcher) {
 		static bool capsIsDown = false;
 		if (afterGap) capsIsDown = false;
@@ -271,9 +275,15 @@ static LRESULT processKey(int nCode, WPARAM wParam, LPARAM lParam) {
 
 		if (nKey == VK_CAPITAL) {
 			if (isDown && !capsIsDown) { // Not on auto-repeat
+				pressedAnotherKeySinceCaps = false;
 				// In case an arrow release was missed, which would leave its translation pressed. An arrow still held
 				// is translated again on its next auto-repeat.
 				releaseTranslatedArrows();
+			}
+			if (capsIsDown && isUp && !pressedAnotherKeySinceCaps && config.capsLock != CapsLockMode::Disable) {
+				TaskManager::RunLaterOnSameThread([] {
+					kbdpress(VK_CAPITAL);
+				});
 			}
 			capsIsDown = isDown;
 			return 1;
