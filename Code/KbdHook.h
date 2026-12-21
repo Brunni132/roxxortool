@@ -76,7 +76,6 @@ namespace KbdHook {
 	// Called by ForegroundWindow, to resync the keys the hook may have missed
 	void onForegroundWindowChange();
 	// The last key press seen by the hook (not counting the ones we send), for the Advanced window. vkCode is 0 before any.
-	struct KeyPress { DWORD vkCode, scanCode; bool extended; };
-	KeyPress lastKeyPress();
+	BYTE lastKeyPress(); // vkCode, 0 before any
 }
 

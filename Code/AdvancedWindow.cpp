@@ -3,6 +3,7 @@
 #include "Flyout.h"
 #include "ForegroundWindow.h"
 #include "KbdHook.h"
+#include "Shortcut.h"
 
 #include <dwmapi.h>
 #include <shellapi.h>
@@ -16,6 +17,7 @@ constexpr UINT REFRESH_TIMER = 1, REFRESH_MS = 200; // the debugging info is liv
 
 static HWND window;
 static RECT linkRect; // where the repository link was drawn
+static bool dark;
 
 // A line without a value is a section title, and an empty one a blank line
 struct Line {
@@ -84,11 +86,9 @@ static std::string modifiersHeld(bool asWindowsSeesThem) {
 }
 
 static std::string lastKey() {
-	const KbdHook::KeyPress key = KbdHook::lastKeyPress();
-	if (!key.vkCode) return "none yet";
-	WCHAR name[64] = L"";
-	GetKeyNameTextW(LONG((key.scanCode & 0xFF) << 16 | (key.extended ? 1 << 24 : 0)), name, numberof(name));
-	return format("0x%02X (%s)", key.vkCode, *name ? toUtf8(name).c_str() : "no name");
+	Key key;
+	key.vkCode = KbdHook::lastKeyPress();
+	return key.vkCode ? key.toString() : "none yet";
 }
 
 static std::string keyboardLayout() {
@@ -129,38 +129,47 @@ static SIZE clientSize(UINT dpi) {
 	return { scale(CLIENT_WIDTH, dpi), scale(2 * PADDING + int(lines().size()) * LINE_HEIGHT, dpi) };
 }
 
+static void drawText(HDC dc, const std::string& text, RECT rect, COLORREF color) {
+	const int length = MultiByteToWideChar(CP_UTF8, 0, text.c_str(), -1, NULL, 0);
+	std::vector<WCHAR> wide(length);
+	MultiByteToWideChar(CP_UTF8, 0, text.c_str(), -1, wide.data(), length);
+	SetTextColor(dc, color);
+	DrawTextW(dc, wide.data(), -1, &rect, DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX | DT_END_ELLIPSIS);
+}
+
+// Opaque, unlike the flyouts: text drawn over a material can't use ClearType
 static void paint(HWND hWnd) {
 	PAINTSTRUCT ps;
 	HDC windowDc = BeginPaint(hWnd, &ps);
 	RECT rect;
 	GetClientRect(hWnd, &rect);
 	HDC dc;
-	HPAINTBUFFER buffer = BeginBufferedPaint(windowDc, &rect, BPBF_TOPDOWNDIB, NULL, &dc);
+	HPAINTBUFFER buffer = BeginBufferedPaint(windowDc, &rect, BPBF_COMPATIBLEBITMAP, NULL, &dc); // no flicker on refresh
 	if (buffer) {
-		Flyout::paintBackground(buffer, rect);
+		const COLORREF textColor = dark ? RGB(255, 255, 255) : RGB(27, 27, 27), dimmedColor = dark ? RGB(160, 160, 160) : RGB(96, 96, 96);
+		const COLORREF accentColor = dark ? RGB(96, 205, 255) : RGB(0, 95, 184);
+		HBRUSH background = CreateSolidBrush(dark ? RGB(32, 32, 32) : RGB(243, 243, 243));
+		FillRect(dc, &rect, background);
+		DeleteObject(background);
+		SetBkMode(dc, TRANSPARENT);
 		const UINT dpi = Flyout::getDpi(hWnd);
 		HFONT font = Flyout::createFont(dpi);
 		HGDIOBJ previousFont = SelectObject(dc, font);
-		const UINT textFormat = DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX | DT_END_ELLIPSIS;
 		int top = scale(PADDING, dpi);
 		for (const Line& line : lines()) {
 			const int bottom = top + scale(LINE_HEIGHT, dpi);
 			if (line.value.empty()) {
 				// Section title
-				Flyout::drawText(hWnd, dc, line.label.c_str(), { scale(PADDING, dpi), top, rect.right - scale(PADDING, dpi), bottom }, textFormat,
-					false, Flyout::accentColor());
+				drawText(dc, line.label, { scale(PADDING, dpi), top, rect.right - scale(PADDING, dpi), bottom }, accentColor);
 			}
 			else {
 				const RECT label = { scale(PADDING, dpi), top, scale(PADDING + LABEL_WIDTH, dpi), bottom };
 				const RECT value = { label.right, top, rect.right - scale(PADDING, dpi), bottom };
-				Flyout::drawText(hWnd, dc, line.label.c_str(), label, textFormat, true);
-				Flyout::drawText(hWnd, dc, line.value.c_str(), value, textFormat, false, line.isLink ? Flyout::accentColor() : CLR_INVALID);
+				drawText(dc, line.label, label, dimmedColor);
+				drawText(dc, line.value, value, line.isLink ? accentColor : textColor);
 				if (line.isLink) {
 					SIZE size = {};
-					const int length = MultiByteToWideChar(CP_UTF8, 0, line.value.c_str(), -1, NULL, 0);
-					std::vector<WCHAR> wide(length);
-					MultiByteToWideChar(CP_UTF8, 0, line.value.c_str(), -1, wide.data(), length);
-					GetTextExtentPoint32W(dc, wide.data(), length - 1, &size);
+					GetTextExtentPoint32A(dc, line.value.c_str(), int(line.value.size()), &size); // the link is ASCII
 					linkRect = { value.left, top, value.left + size.cx, bottom };
 				}
 			}
@@ -173,11 +182,14 @@ static void paint(HWND hWnd) {
 	EndPaint(hWnd, &ps);
 }
 
-// The look of the flyouts, but with Mica, meant for windows that stay open
-static void applyStyle(HWND hWnd) {
-	Flyout::applyStyle(hWnd);
-	const DWM_SYSTEMBACKDROP_TYPE mica = DWMSBT_MAINWINDOW;
-	DwmSetWindowAttribute(hWnd, DWMWA_SYSTEMBACKDROP_TYPE, &mica, sizeof(mica));
+// Follows the theme of the apps (Settings > Personalization > Colors), for the title bar too
+static void applyTheme(HWND hWnd) {
+	DWORD light = 1, size = sizeof(light);
+	RegGetValueA(HKEY_CURRENT_USER, "Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize", "AppsUseLightTheme",
+		RRF_RT_REG_DWORD, NULL, &light, &size);
+	dark = !light;
+	const BOOL useDarkMode = dark;
+	DwmSetWindowAttribute(hWnd, DWMWA_USE_IMMERSIVE_DARK_MODE, &useDarkMode, sizeof(useDarkMode));
 }
 
 static bool isOverLink(HWND hWnd) {
@@ -227,7 +239,7 @@ static LRESULT CALLBACK WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM l
 	}
 
 	case WM_SETTINGCHANGE:
-		applyStyle(hWnd);
+		applyTheme(hWnd);
 		InvalidateRect(hWnd, NULL, FALSE);
 		return 0;
 
@@ -275,7 +287,7 @@ void AdvancedWindow::show() {
 		const int height = client.cy + (windowRect.bottom - windowRect.top) - clientRect.bottom;
 		SetWindowPos(window, NULL, (area.left + area.right - width) / 2, (area.top + area.bottom - height) / 2,
 			width, height, SWP_NOZORDER | SWP_NOACTIVATE);
-		applyStyle(window);
+		applyTheme(window);
 		SetTimer(window, REFRESH_TIMER, REFRESH_MS, NULL);
 		ShowWindow(window, SW_SHOW);
 		SetForegroundWindow(window);
