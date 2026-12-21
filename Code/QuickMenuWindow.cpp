@@ -13,15 +13,15 @@ static const struct Item {
 	const char* icon; // Segoe Fluent Icons (Windows 11) or Segoe MDL2 Assets (Windows 10), same code points
 	const char* label;
 } items[] = {
-	{ "", "Modify configuration" },
-	{ "", "Toggle dark/light theme" },
+	{ "", "Edit configuration" },
+	{ "", "Toggle system theme" },
 	{ "", "Screen colors" },
-	{ "", "Advanced" },
+	{ "", "Advanced options" },
 };
 constexpr int ITEM_COUNT = numberof(items), COLUMN_COUNT = 2, ROW_COUNT = (ITEM_COUNT + COLUMN_COUNT - 1) / COLUMN_COUNT;
 
 // Sizes are in pixels at 100% scaling
-constexpr int PADDING = 16, BUTTON_WIDTH = 128, BUTTON_HEIGHT = 112, BUTTON_GAP = 12, BUTTON_RADIUS = 6;
+constexpr int PADDING = 16, BUTTON_WIDTH = 112, BUTTON_HEIGHT = 112, BUTTON_GAP = 12, BUTTON_RADIUS = 6;
 constexpr int ICON_SIZE = 24, ICON_TOP = 18, ICON_HEIGHT = 36, LABEL_MARGIN = 8;
 
 static HWND window;
