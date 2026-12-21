@@ -17,9 +17,9 @@ inline std::span<const EnumName<ThemeToggle>> enumNames(ThemeToggle) {
 	return names;
 }
 
-enum class CapsLockMode { No, Notify, Disable, Media }; // Media: like Notify, and Caps Lock on switches to media keys
+enum class CapsLockMode { No, Notify, Disable };
 inline std::span<const EnumName<CapsLockMode>> enumNames(CapsLockMode) {
-	static constexpr EnumName<CapsLockMode> names[] = { { "no", CapsLockMode::No }, { "notify", CapsLockMode::Notify }, { "disable", CapsLockMode::Disable }, { "media", CapsLockMode::Media } };
+	static constexpr EnumName<CapsLockMode> names[] = { { "no", CapsLockMode::No }, { "notify", CapsLockMode::Notify }, { "disable", CapsLockMode::Disable } };
 	return names;
 }
 
@@ -53,6 +53,8 @@ struct Config: public RefClass {
 	// What the "Toggle dark/light theme" button of the Ctrl+Win+R menu affects: "both" (apps and Windows/taskbar) or "appsonly"
 	ThemeToggle toggleDarkTheme;
 	Shortcut decreaseVolumeWith, increaseVolumeWith, stopMediaWith, previousTrackWith, nextTrackWith, playPauseWith;
+	// Toggles a mode where the keys of the shortcuts above work alone, and Space plays/pauses
+	Shortcut mediaKeysModeWith;
 	bool switchAppsWithCtrlNumpad;
 	// Uses LWin+[0-9] instead of Ctrl+[num0-num9] to switch tasks
 	bool noNumPad;

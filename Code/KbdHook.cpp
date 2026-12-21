@@ -252,14 +252,10 @@ static LRESULT processKey(int nCode, WPARAM wParam, LPARAM lParam) {
 		}
 	}
 
-	// CapsLock used as a modifier. It is always eaten, and replayed on release (unless capsLock is "disable") only if it was
-	// a tap: no other key pressed in the meantime and, unless capsLock is "no", released quickly enough, like contextMenuWith
+	// CapsLock used as a modifier. It is always eaten, so it never toggles
 	if (config.capsPageControls || config.capsDesktopSwitcher) {
-		static bool capsIsDown = false, pressedAnotherKeySince = false;
-		static DWORD capsPressTime = 0;
+		static bool capsIsDown = false;
 		if (afterGap) capsIsDown = false;
-
-		if (capsIsDown && isDown && nKey != VK_CAPITAL) pressedAnotherKeySince = true;
 
 		if (config.capsPageControls) {
 			// Prevent native keys from working, except with CapsLock (which is when we send our translations)
@@ -275,17 +271,9 @@ static LRESULT processKey(int nCode, WPARAM wParam, LPARAM lParam) {
 
 		if (nKey == VK_CAPITAL) {
 			if (isDown && !capsIsDown) { // Not on auto-repeat
-				pressedAnotherKeySince = false;
-				capsPressTime = kbd->time;
 				// In case an arrow release was missed, which would leave its translation pressed. An arrow still held
 				// is translated again on its next auto-repeat.
 				releaseTranslatedArrows();
-			}
-			const bool quickEnough = config.capsLock == CapsLockMode::No || kbd->time - capsPressTime < TAP_MAX_DURATION_MS;
-			if (capsIsDown && isUp && !pressedAnotherKeySince && quickEnough && config.capsLock != CapsLockMode::Disable) {
-				TaskManager::RunLaterOnSameThread([] {
-					kbdpress(VK_CAPITAL);
-				});
 			}
 			capsIsDown = isDown;
 			return 1;
@@ -337,9 +325,15 @@ static LRESULT processKey(int nCode, WPARAM wParam, LPARAM lParam) {
 	if (config.altGrMappingsEnabled && !config.altGrMappings.entries.empty() && isDown && altGrTranslator.processKeyDown(nKey, pressed.shift())) return 1;
 
 
-	// capsLock "media": while Caps Lock is on, Space plays/pauses, the keys of the brightness, volume and media shortcuts
-	// work alone (below), and letters are blocked
-	const bool mediaMode = config.capsLock == CapsLockMode::Media && (GetKeyState(VK_CAPITAL) & 1) && pressed.matches(0, Mod::Shift);
+	// mediaKeysModeWith toggles the media keys mode: Space plays/pauses, the keys of the brightness, volume and media
+	// shortcuts work alone (below), and letters are blocked
+	static bool mediaKeysMode = false;
+	if (shortcutPressed(config.mediaKeysModeWith)) {
+		mediaKeysMode = !mediaKeysMode;
+		StatusWindow::showMessage(mediaKeysMode ? "Media keys mode on" : "Media keys mode off", 1000);
+		return 1;
+	}
+	const bool mediaMode = mediaKeysMode && pressed.matches(0, Mod::Shift);
 	// Like everywhere, only presses are eaten here; their releases are eaten in LowLevelKeyboardProc
 	if (mediaMode && isDown && nKey == VK_SPACE) {
 		kbdpress(VK_MEDIA_PLAY_PAUSE);
@@ -632,13 +626,11 @@ LRESULT CALLBACK LowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam) {
 	}
 
 	// Any Caps Lock press that reaches Windows toggles it, whether it's a real one or one we sent
-	if ((config.capsLock == CapsLockMode::Notify || config.capsLock == CapsLockMode::Media) && kbd->vkCode == VK_CAPITAL && result == 0) {
+	if (config.capsLock == CapsLockMode::Notify && kbd->vkCode == VK_CAPITAL && result == 0) {
 		static bool capsIsDown = false;
 		if (isDown && !capsIsDown) { // Not on auto-repeat
 			// Windows hasn't applied the toggle yet, so the new state is the opposite of the current one
-			const bool enabled = !(GetKeyState(VK_CAPITAL) & 1);
-			if (config.capsLock == CapsLockMode::Media) StatusWindow::showMessage(enabled ? "Media keys mode on" : "Media keys mode off", 1000);
-			else StatusWindow::showCapsLock(enabled);
+			StatusWindow::showCapsLock(!(GetKeyState(VK_CAPITAL) & 1));
 		}
 		capsIsDown = isDown;
 	}

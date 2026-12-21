@@ -63,8 +63,8 @@ private:
 	}
 };
 
-// A key or mouse button held for less than this is a tap, longer is a hold: Caps Lock and contextMenuWith only act on a
-// tap, and the side button held longer is taken as a "next" button (closes Alt+Tab)
+// A key or mouse button held for less than this is a tap, longer is a hold: contextMenuWith only acts on a tap, and the side
+// button held longer is taken as a "next" button (closes Alt+Tab)
 constexpr DWORD TAP_MAX_DURATION_MS = 300;
 
 namespace KbdHook {

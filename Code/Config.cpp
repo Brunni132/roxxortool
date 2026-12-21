@@ -47,6 +47,7 @@ void Config::process(ProcessContext& context, JsonNode *obj, JsonWriterNode *ser
 		|| DEFINE_PROPERTY(previousTrackWith, Shortcut("Ctrl+Win+F6"))
 		|| DEFINE_PROPERTY(nextTrackWith, Shortcut("Ctrl+Win+F7"))
 		|| DEFINE_PROPERTY(playPauseWith, Shortcut("Ctrl+Win+F8"))
+		|| DEFINE_PROPERTY(mediaKeysModeWith, Shortcut(""))
 		|| DEFINE_PROPERTY(scrollAccelerationEnabled, false)
 		|| DEFINE_PROPERTY(scrollAccelerationBaseValue, 0)
 		|| DEFINE_PROPERTY(scrollAccelerationFactor, 0.0f)
