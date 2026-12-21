@@ -1,5 +1,6 @@
 #include "Precompiled.h"
 #include "QuickMenuWindow.h"
+#include "AdvancedWindow.h"
 #include "ColorEffectsWindow.h"
 #include "Config.h"
 #include "Desktop.h"
@@ -12,11 +13,12 @@ static const struct Item {
 	const char* icon; // Segoe Fluent Icons (Windows 11) or Segoe MDL2 Assets (Windows 10), same code points
 	const char* label;
 } items[] = {
-	{ "", "Modify configuration" },
+	{ "", "Modify configuration" },
 	{ "", "Toggle dark/light theme" },
 	{ "", "Screen colors" },
+	{ "", "Advanced" },
 };
-constexpr int ITEM_COUNT = numberof(items);
+constexpr int ITEM_COUNT = numberof(items), COLUMN_COUNT = 2, ROW_COUNT = (ITEM_COUNT + COLUMN_COUNT - 1) / COLUMN_COUNT;
 
 // Sizes are in pixels at 100% scaling
 constexpr int PADDING = 16, BUTTON_WIDTH = 128, BUTTON_HEIGHT = 112, BUTTON_GAP = 12, BUTTON_RADIUS = 6;
@@ -31,12 +33,14 @@ static int scale(int value, UINT dpi) {
 }
 
 static RECT buttonRect(int i, UINT dpi) {
-	const int left = scale(PADDING + i * (BUTTON_WIDTH + BUTTON_GAP), dpi), top = scale(PADDING, dpi);
+	const int left = scale(PADDING + i % COLUMN_COUNT * (BUTTON_WIDTH + BUTTON_GAP), dpi);
+	const int top = scale(PADDING + i / COLUMN_COUNT * (BUTTON_HEIGHT + BUTTON_GAP), dpi);
 	return { left, top, left + scale(BUTTON_WIDTH, dpi), top + scale(BUTTON_HEIGHT, dpi) };
 }
 
 static SIZE windowSize(UINT dpi) {
-	return { scale(2 * PADDING + ITEM_COUNT * BUTTON_WIDTH + (ITEM_COUNT - 1) * BUTTON_GAP, dpi), scale(2 * PADDING + BUTTON_HEIGHT, dpi) };
+	return { scale(2 * PADDING + COLUMN_COUNT * BUTTON_WIDTH + (COLUMN_COUNT - 1) * BUTTON_GAP, dpi),
+		scale(2 * PADDING + ROW_COUNT * BUTTON_HEIGHT + (ROW_COUNT - 1) * BUTTON_GAP, dpi) };
 }
 
 static int buttonAt(POINT point, UINT dpi) {
@@ -56,6 +60,7 @@ static void run(int i) {
 		TaskManager::RunLater([appsOnly] { Desktop::ToggleDarkTheme(appsOnly); }, 0); // notifying every app can take a while
 	}
 	else if (i == 2) ColorEffectsWindow::showWindow();
+	else if (i == 3) AdvancedWindow::show();
 }
 
 static void paint(HWND hWnd) {
@@ -150,6 +155,7 @@ static LRESULT CALLBACK WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM l
 		else if (wParam == VK_TAB) focused = (focused + (GetKeyState(VK_SHIFT) < 0 ? ITEM_COUNT - 1 : 1)) % ITEM_COUNT;
 		else if (wParam == VK_LEFT) focused = (focused + ITEM_COUNT - 1) % ITEM_COUNT;
 		else if (wParam == VK_RIGHT) focused = (focused + 1) % ITEM_COUNT;
+		else if (wParam == VK_UP || wParam == VK_DOWN) focused = (focused + (wParam == VK_UP ? ITEM_COUNT - COLUMN_COUNT : COLUMN_COUNT)) % ITEM_COUNT;
 		else if (wParam == VK_RETURN || wParam == VK_SPACE) {
 			run(focused);
 			return 0;

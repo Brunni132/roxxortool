@@ -101,6 +101,9 @@ static bool sendHeldBackKey() {
 	return true;
 }
 
+static KbdHook::KeyPress lastPress;
+KbdHook::KeyPress KbdHook::lastKeyPress() { return lastPress; }
+
 // Returns 0 if the key goes on to Windows (as CallNextHookEx), nonzero if it's eaten
 static LRESULT processKey(int nCode, WPARAM wParam, LPARAM lParam) {
 	KBDLLHOOKSTRUCT* kbd = (KBDLLHOOKSTRUCT*)lParam;
@@ -158,6 +161,7 @@ static LRESULT processKey(int nCode, WPARAM wParam, LPARAM lParam) {
 	if (kbd->dwExtraInfo == ROXXOR_KEY_MARKER) {
 		return CallNextHookEx(NULL, nCode, wParam, lParam);
 	}
+	if (isDown) lastPress = { nKey, kbd->scanCode, (kbd->flags & LLKHF_EXTENDED) != 0 };
 
 	// Keyboard translation services, must be run before everything else
 	if (config.japaneseMacBookPro || config.japaneseWindowsKeyboard || config.japaneseMacKeyboard) {
