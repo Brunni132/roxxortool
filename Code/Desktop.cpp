@@ -70,15 +70,6 @@ void Desktop::ShowStartMenu() {
 	PostMessage(hwnd, WM_SYSCOMMAND, SC_TASKLIST, 0); // Doesn't wait for Explorer, which may be busy
 }
 
-void Desktop::FocusTaskBar(function<void()> andRun) {
-	HWND hwnd = FindWindowW(L"Shell_TrayWnd", nullptr);
-	if (hwnd) {
-		SetForegroundWindow(hwnd);
-
-		if (andRun) TaskManager::RunLaterOnSameThread(andRun);
-	}
-}
-
 void Desktop::ShowTaskView() {
 	TaskManager::RunLater([] {
 		ShellExecuteW(nullptr, L"open", L"shell:::{3080F90E-D7AD-11D9-BD98-0000947B0257}",

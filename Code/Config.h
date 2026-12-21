@@ -87,7 +87,6 @@ struct Config: public RefClass {
 	// The Start menu only opens with this shortcut (e.g. "Win+Space"), not with a Win tap anymore
 	Shortcut replaceStartMenuWith;
 	Key replaceCopilotKeyWith; // the Copilot key sends left Win + left Shift + F23
-	Shortcut focusTaskbarWith;
 
 	bool japaneseMacBookPro;
 	bool japaneseMacKeyboard;

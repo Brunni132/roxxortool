@@ -192,9 +192,20 @@ static LRESULT processKey(int nCode, WPARAM wParam, LPARAM lParam) {
 		}
 	}
 
-	if (shortcutPressed(config.focusTaskbarWith)) {
-		kbdpress(VK_ESCAPE);
-		TaskManager::RunLaterOnSameThread([] { Desktop::FocusTaskBar(); });
+	// Quick settings menu. Before the remote desktop check: it works over any app, and as it takes the focus, the shortcuts a
+	// remote desktop client would catch work again
+	if (shortcutPressed(config.settingsMenuWith)) {
+#ifdef _DEBUG
+		const WindowAttributes window(GetForegroundWindow());
+		printf("Current wnd class: %s, title: %s%s\n", window.getClassName(), window.getTitle(), ForegroundWindow::isRemoteDesktop() ? " (Remote Desktop)" : "");
+#endif
+		// A reset: the modifiers considered down are released, Win first (released alone, it could open the Start menu)
+		for (BYTE vkCode : ModifierState::keys)
+			if ((vkCode == VK_LWIN || vkCode == VK_RWIN) && pressed.isDown(vkCode)) kbdup(vkCode);
+		for (BYTE vkCode : ModifierState::keys)
+			if (vkCode != VK_LWIN && vkCode != VK_RWIN && pressed.isDown(vkCode)) kbdup(vkCode);
+
+		TaskManager::RunLaterOnSameThread(QuickMenuWindow::show);
 		return 1;
 	}
 
@@ -404,17 +415,6 @@ static LRESULT processKey(int nCode, WPARAM wParam, LPARAM lParam) {
 			TaskManager::RunLater(AudioMixer::toggleMute);
 			return 1;
 		}
-	}
-
-	// Reexecute ourselves on Ctrl+Win+R
-	if (shortcutPressed(config.settingsMenuWith)) {
-#ifdef _DEBUG
-		const WindowAttributes window(GetForegroundWindow());
-		printf("Current wnd class: %s, title: %s%s\n", window.getClassName(), window.getTitle(), ForegroundWindow::isRemoteDesktop() ? " (Remote Desktop)" : "");
-#endif
-
-		TaskManager::RunLaterOnSameThread(QuickMenuWindow::show);
-		return 1;
 	}
 
 	if (config.selectLastTaskWithWinT) {

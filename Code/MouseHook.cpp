@@ -5,6 +5,7 @@
 #include "Utilities.h"
 #include "Desktop.h"
 #include "ForegroundWindow.h"
+#include "QuickMenuWindow.h"
 #include <CommCtrl.h>
 
 static HHOOK hHook;
@@ -55,7 +56,11 @@ LRESULT CALLBACK LowLevelMouseProc_AltTab(int nCode, WPARAM wParam, LPARAM lPara
 				}
 
 				if (ForegroundWindow::isRemoteDesktop()) {
-					Desktop::FocusTaskBar(showStickyAltTab);
+					// The quick settings menu takes the focus from the remote desktop client, which would catch Ctrl+Alt+Tab
+					TaskManager::RunLaterOnSameThread([] {
+						QuickMenuWindow::show();
+						showStickyAltTab();
+					});
 				}
 				else {
 					showStickyAltTab();

@@ -21,7 +21,6 @@ void Config::process(ProcessContext& context, JsonNode *obj, JsonWriterNode *ser
 		|| DEFINE_PROPERTY(minimizeWindowWith, Shortcut("Win+H"))
 		|| DEFINE_PROPERTY(settingsMenuWith, Shortcut("Ctrl+Win+R"))
 		|| DEFINE_PROPERTY(toggleMicWith, Shortcut("Win+Alt+M"))
-		|| DEFINE_PROPERTY(focusTaskbarWith, Shortcut("Win+Esc"))
 		|| DEFINE_PROPERTY(replaceStartMenuWith, Shortcut(""))
 		|| DEFINE_PROPERTY(replaceCopilotKeyWith, Key(""))
 		|| DEFINE_PROPERTY(altTabWithMouseButtons, false)
