@@ -12,7 +12,7 @@
 static const char* REPOSITORY_URL = "https://github.com/Brunni132/roxxortool";
 
 // Sizes are in pixels at 100% scaling
-constexpr int PADDING = 16, LINE_HEIGHT = 24, LABEL_WIDTH = 180, CLIENT_WIDTH = 620;
+constexpr int PADDING = 16, LINE_HEIGHT = 20, LABEL_WIDTH = 150, CLIENT_WIDTH = 520;
 constexpr UINT REFRESH_TIMER = 1, REFRESH_MS = 200; // the debugging info is live
 
 static HWND window;
@@ -91,17 +91,9 @@ static std::string lastKey() {
 	return key.vkCode ? key.toString() : "none yet";
 }
 
-static std::string keyboardLayout() {
-	const HKL layout = GetKeyboardLayout(GetWindowThreadProcessId(GetForegroundWindow(), NULL));
-	WCHAR locale[LOCALE_NAME_MAX_LENGTH] = L"";
-	LCIDToLocaleName(MAKELCID(LOWORD(layout), SORT_DEFAULT), locale, LOCALE_NAME_MAX_LENGTH, 0);
-	return format("%s (0x%08X)", toUtf8(locale).c_str(), UINT(UINT_PTR(layout)));
-}
-
 static std::string foregroundWindow() {
 	const HWND hWnd = GetForegroundWindow();
 	if (!hWnd) return "none";
-	if (hWnd == window) return "this window (click another one to see it here)";
 	WCHAR title[128] = L"", className[128] = L"";
 	GetWindowTextW(hWnd, title, numberof(title));
 	GetClassNameW(hWnd, className, numberof(className));
@@ -116,11 +108,10 @@ static std::vector<Line> lines() {
 		{ "Source code", REPOSITORY_URL, true },
 		{ "" },
 		{ "Debugging" },
-		{ "Administrator", isElevated() ? "yes" : "no" },
+		{ "Admin", isElevated() ? "yes" : "no" },
 		{ "Modifiers (Windows)", modifiersHeld(true) },
-		{ "Modifiers (RoxxorTool)", modifiersHeld(false) },
-		{ "Last key", lastKey() },
-		{ "Keyboard layout", keyboardLayout() },
+		{ "Modifiers (seen)", modifiersHeld(false) },
+		{ "Last pressed key", lastKey() },
 		{ "Foreground window", foregroundWindow() },
 	};
 }
@@ -153,7 +144,7 @@ static void paint(HWND hWnd) {
 		DeleteObject(background);
 		SetBkMode(dc, TRANSPARENT);
 		const UINT dpi = Flyout::getDpi(hWnd);
-		HFONT font = Flyout::createFont(dpi);
+		HFONT font = Flyout::createFont(dpi, 13);
 		HGDIOBJ previousFont = SelectObject(dc, font);
 		int top = scale(PADDING, dpi);
 		for (const Line& line : lines()) {
@@ -230,6 +221,18 @@ static LRESULT CALLBACK WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM l
 		if (wParam == VK_ESCAPE) DestroyWindow(hWnd);
 		return 0;
 
+	case WM_GETMINMAXINFO:
+		// Resizable horizontally only: the height is what the lines need
+		if (!IsIconic(hWnd)) {
+			RECT windowRect, clientRect;
+			GetWindowRect(hWnd, &windowRect);
+			GetClientRect(hWnd, &clientRect);
+			MINMAXINFO* info = reinterpret_cast<MINMAXINFO*>(lParam);
+			info->ptMinTrackSize.y = info->ptMaxTrackSize.y =
+				clientSize(Flyout::getDpi(hWnd)).cy + (windowRect.bottom - windowRect.top) - clientRect.bottom;
+		}
+		return 0;
+
 	case WM_DPICHANGED: {
 		const RECT* suggested = reinterpret_cast<RECT*>(lParam);
 		SetWindowPos(hWnd, NULL, suggested->left, suggested->top, suggested->right - suggested->left, suggested->bottom - suggested->top,
@@ -261,6 +264,7 @@ void AdvancedWindow::show() {
 	static bool registered = false;
 	if (!registered) {
 		WNDCLASSA windowClass = {};
+		windowClass.style = CS_HREDRAW | CS_VREDRAW; // the values are cut to the width
 		windowClass.lpfnWndProc = WndProc;
 		windowClass.hInstance = GetModuleHandle(NULL);
 		windowClass.hCursor = LoadCursor(NULL, IDC_ARROW);
@@ -275,7 +279,7 @@ void AdvancedWindow::show() {
 	MONITORINFO monitor = { sizeof(monitor) };
 	GetMonitorInfo(MonitorFromWindow(GetForegroundWindow(), MONITOR_DEFAULTTOPRIMARY), &monitor);
 	const RECT& area = monitor.rcWork;
-	window = CreateWindowExA(0, "RoxxorTool.AdvancedWindow", "RoxxorTool - Advanced", WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX,
+	window = CreateWindowExA(0, "RoxxorTool.AdvancedWindow", "RoxxorTool - Advanced", WS_OVERLAPPEDWINDOW & ~WS_MAXIMIZEBOX,
 		area.left, area.top, 1, 1, NULL, NULL, GetModuleHandle(NULL), NULL); // on that screen, to get its DPI
 	if (window) {
 		// The client area gets the wanted size: the frame is what the window has around its (empty) client area

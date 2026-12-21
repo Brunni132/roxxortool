@@ -7,7 +7,7 @@
 namespace Flyout {
 	void applyStyle(HWND hWnd); // Call again on WM_SETTINGCHANGE
 	void paintBackground(HPAINTBUFFER buffer, const RECT& rect);
-	HFONT createFont(UINT dpi);
+	HFONT createFont(UINT dpi, int size = 14); // size in pixels at 100% scale
 	UINT getDpi(HWND hWnd);
 	// Windows created in between are per-monitor DPI aware
 	DPI_AWARENESS_CONTEXT beginPerMonitorDpi();

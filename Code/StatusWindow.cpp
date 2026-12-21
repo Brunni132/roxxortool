@@ -17,7 +17,6 @@
 #define szWindowTitle ""
 
 // Sizes are in pixels at 100% scaling
-constexpr int fontSize = 14;
 constexpr int horizontalPadding = 32;
 constexpr int minimumWidth = 200; // keeps short messages from resizing the window at every change
 constexpr int windowHeight = 50;
@@ -153,12 +152,6 @@ static void paintBackground(HPAINTBUFFER buffer, const RECT& rect) {
 	}
 }
 
-static HFONT createFont(UINT dpi) {
-	return CreateFontW(-MulDiv(fontSize, dpi, USER_DEFAULT_SCREEN_DPI), 0, 0, 0, FW_NORMAL,
-		FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY,
-		DEFAULT_PITCH, isWindows11 ? L"Segoe UI Variable Text" : L"Segoe UI");
-}
-
 static void getWideText(WCHAR (&wideText)[numberof(text)]) {
 	MultiByteToWideChar(CP_UTF8, 0, text, -1, wideText, numberof(wideText)); // Literals are UTF-8 (/utf-8)
 }
@@ -169,7 +162,7 @@ static int measureWindowWidth(HWND hWnd, UINT dpi) {
 	getWideText(wideText);
 
 	HDC dc = GetDC(hWnd);
-	HFONT font = createFont(dpi);
+	HFONT font = Flyout::createFont(dpi);
 	HGDIOBJ previousFont = SelectObject(dc, font);
 	SIZE size = {};
 	GetTextExtentPoint32W(dc, wideText, (int)wcslen(wideText), &size);
@@ -188,7 +181,7 @@ static void draw(HWND hWnd, HDC windowDc) {
 	getWideText(wideText);
 	const COLORREF textColor = darkTheme ? RGB(255, 255, 255) : RGB(27, 27, 27);
 	const UINT format = DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX;
-	HFONT font = createFont(getDpi(hWnd));
+	HFONT font = Flyout::createFont(getDpi(hWnd));
 
 	if (!isWindows10OrLater) {
 		HBRUSH brush = CreateSolidBrush(darkTheme ? RGB(31, 31, 31) : RGB(242, 242, 242));
@@ -454,8 +447,10 @@ void Flyout::paintBackground(HPAINTBUFFER buffer, const RECT& rect) {
 	::paintBackground(buffer, rect);
 }
 
-HFONT Flyout::createFont(UINT dpi) {
-	return ::createFont(dpi);
+HFONT Flyout::createFont(UINT dpi, int size) {
+	return CreateFontW(-MulDiv(size, dpi, USER_DEFAULT_SCREEN_DPI), 0, 0, 0, FW_NORMAL,
+		FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY,
+		DEFAULT_PITCH, isWindows11 ? L"Segoe UI Variable Text" : L"Segoe UI");
 }
 
 UINT Flyout::getDpi(HWND hWnd) {
