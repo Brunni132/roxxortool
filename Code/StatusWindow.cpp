@@ -3,15 +3,11 @@
 #include "Flyout.h"
 
 #include <dwmapi.h>
-#include <uxtheme.h>
 #include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <memory>
 #include <string>
-
-#define szWindowClass "Brunni.media.volume.6.0.0"
-#define szWindowTitle ""
 
 // Sizes are in pixels at 100% scaling
 constexpr int horizontalPadding = 32;
@@ -21,19 +17,13 @@ constexpr int bottomMargin = 48; // above the taskbar, like the Windows 11 volum
 constexpr DWORD FADE_DURATION_MS = 300; // the animations block, hence the separate UI thread
 constexpr int SLIDE_DISTANCE = 50; // how far the window slides while fading in or out
 
-static bool alreadyRegistered = false;
 static HWND g_hWnd;
 static char text[100];
-
-static void getWideText(WCHAR (&wideText)[numberof(text)]) {
-	MultiByteToWideChar(CP_UTF8, 0, text, -1, wideText, numberof(wideText)); // Literals are UTF-8 (/utf-8)
-}
 
 // Width of the window needed to display the current text, in real pixels
 static int measureWindowWidth(HWND hWnd, UINT dpi) {
 	WCHAR wideText[numberof(text)] = L"";
-	getWideText(wideText);
-
+	MultiByteToWideChar(CP_UTF8, 0, text, -1, wideText, numberof(wideText));
 	HDC dc = GetDC(hWnd);
 	HFONT font = Flyout::createFont(dpi);
 	HGDIOBJ previousFont = SelectObject(dc, font);
@@ -42,59 +32,14 @@ static int measureWindowWidth(HWND hWnd, UINT dpi) {
 	SelectObject(dc, previousFont);
 	DeleteObject(font);
 	ReleaseDC(hWnd, dc);
-
-	return std::max<int>(size.cx + 2 * MulDiv(horizontalPadding, dpi, USER_DEFAULT_SCREEN_DPI),
-		MulDiv(minimumWidth, dpi, USER_DEFAULT_SCREEN_DPI));
-}
-
-static void draw(HWND hWnd, HDC windowDc) {
-	RECT rect;
-	GetClientRect(hWnd, &rect);
-	WCHAR wideText[numberof(text)] = L"";
-	getWideText(wideText);
-	const COLORREF textColor = Flyout::isDark() ? RGB(255, 255, 255) : RGB(27, 27, 27);
-	const UINT format = DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX;
-	HFONT font = Flyout::createFont(Ui::getDpi(hWnd));
-
-	if (!Ui::isWindows10OrLater()) {
-		HBRUSH brush = CreateSolidBrush(Flyout::isDark() ? RGB(31, 31, 31) : RGB(242, 242, 242));
-		FillRect(windowDc, &rect, brush);
-		DeleteObject(brush);
-		HGDIOBJ previousFont = SelectObject(windowDc, font);
-		SetBkMode(windowDc, TRANSPARENT);
-		SetTextColor(windowDc, textColor);
-		DrawTextW(windowDc, wideText, -1, &rect, format);
-		SelectObject(windowDc, previousFont);
-		DeleteObject(font);
-		return;
-	}
-
-	// Plain GDI doesn't write the alpha channel, so text has to be composited in an off-screen 32-bit buffer
-	HDC dc;
-	HPAINTBUFFER buffer = BeginBufferedPaint(windowDc, &rect, BPBF_TOPDOWNDIB, NULL, &dc);
-	if (buffer) {
-		Flyout::paintBackground(buffer, rect);
-		HGDIOBJ previousFont = SelectObject(dc, font);
-
-		HTHEME theme = OpenThemeData(hWnd, L"WINDOW");
-		if (theme) {
-			DTTOPTS options = { sizeof(options) };
-			options.dwFlags = DTT_COMPOSITED | DTT_TEXTCOLOR;
-			options.crText = textColor;
-			DrawThemeTextEx(theme, dc, 0, 0, wideText, -1, format, &rect, &options);
-			CloseThemeData(theme);
-		}
-
-		SelectObject(dc, previousFont);
-		EndBufferedPaint(buffer, TRUE);
-	}
-	DeleteObject(font);
+	return std::max<int>(size.cx + 2 * Ui::scale(horizontalPadding, dpi), Ui::scale(minimumWidth, dpi));
 }
 
 static void paint(HWND hWnd) {
-	PAINTSTRUCT ps;
-	draw(hWnd, BeginPaint(hWnd, &ps));
-	EndPaint(hWnd, &ps);
+	Flyout::Painter p(hWnd);
+	RECT rect;
+	GetClientRect(hWnd, &rect);
+	if (p) p.text(text, rect, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
 }
 
 // Slides the window up into place while fading it in, or down while fading it out, like the Windows volume flyout.
@@ -102,7 +47,7 @@ static void paint(HWND hWnd) {
 static void animate(HWND hWnd, bool show) {
 	RECT rect;
 	GetWindowRect(hWnd, &rect);
-	const int distance = MulDiv(SLIDE_DISTANCE, Ui::getDpi(hWnd), USER_DEFAULT_SCREEN_DPI);
+	const int distance = Ui::scale(SLIDE_DISTANCE, GetDpiForWindow(hWnd));
 	SetWindowLong(hWnd, GWL_EXSTYLE, GetWindowLong(hWnd, GWL_EXSTYLE) | WS_EX_LAYERED);
 
 	const auto start = std::chrono::steady_clock::now();
@@ -132,20 +77,12 @@ static LRESULT CALLBACK WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM l
 		paint(hWnd);
 		break;
 
-	case WM_ERASEBKGND:
-		return 1;
-
 	case WM_LBUTTONDOWN: // dismissed at once, without fading
 		DestroyWindow(hWnd);
 		break;
 
 	case WM_NCACTIVATE:
 		return DefWindowProc(hWnd, message, TRUE, lParam);
-
-	case WM_SETTINGCHANGE:
-		Flyout::applyStyle(hWnd);
-		InvalidateRect(hWnd, NULL, FALSE);
-		break;
 
 	case WM_TIMER:
 		KillTimer(hWnd, 0);
@@ -157,31 +94,10 @@ static LRESULT CALLBACK WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM l
 		g_hWnd = NULL;
 		break;
 
-	default:
-		return DefWindowProc(hWnd, message, wParam, lParam);
+	default: // the theme, as for the other flyouts. Never activated, so never closed by it
+		return Flyout::defWindowProc(hWnd, message, wParam, lParam);
 	}
 	return 0;
-}
-
-static ATOM MyRegisterClass(HINSTANCE hInstance)
-{
-	WNDCLASSEX wcex;
-
-	wcex.cbSize = sizeof(WNDCLASSEX);
-
-	wcex.style			= CS_HREDRAW | CS_VREDRAW;
-	wcex.lpfnWndProc	= (WNDPROC)WndProc;
-	wcex.cbClsExtra		= 0;
-	wcex.cbWndExtra		= 0;
-	wcex.hInstance		= hInstance;
-	wcex.hIcon			= NULL;
-	wcex.hCursor		= LoadCursor(NULL, IDC_ARROW);
-	wcex.hbrBackground	= NULL;
-	wcex.lpszMenuName	= NULL;
-	wcex.lpszClassName	= szWindowClass;
-	wcex.hIconSm		= NULL;
-
-	return RegisterClassEx(&wcex);
 }
 
 // Needs the text variable to be set to the message text to show
@@ -196,7 +112,7 @@ static void showMessageInternal(int delayMs) {
 	if (isEmptyMessage) return;
 
 	// Work in real pixels so that the window stays sharp on scaled displays
-	const DPI_AWARENESS_CONTEXT previousContext = Ui::beginPerMonitorDpi();
+	Ui::PerMonitorDpiScope perMonitorDpi;
 
 	const HMONITOR targetMonitor = MonitorFromWindow(GetForegroundWindow(), MONITOR_DEFAULTTOPRIMARY);
 	MONITORINFO monitorInfo = { sizeof(monitorInfo) };
@@ -211,23 +127,18 @@ static void showMessageInternal(int delayMs) {
 
 	const bool isNewWindow = !g_hWnd;
 	if (isNewWindow) {
-		if (!alreadyRegistered)
-			MyRegisterClass(GetModuleHandle(NULL));
-		alreadyRegistered = true;
 		// Never takes the focus away from the application in use, and doesn't appear in Alt+Tab
-		g_hWnd = CreateWindowEx(WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, szWindowClass, szWindowTitle, WS_POPUP,
-			monitor.left, monitor.top, 1, 1, NULL, NULL, GetModuleHandle(NULL), 0); // hidden for now
+		g_hWnd = CreateWindowExA(WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
+			Ui::registerClass("Brunni.media.volume.6.0.0", WndProc, CS_HREDRAW | CS_VREDRAW), "", WS_POPUP,
+			monitor.left, monitor.top, 1, 1, NULL, NULL, GetModuleHandle(NULL), NULL); // hidden for now
 		if (g_hWnd) Flyout::applyStyle(g_hWnd);
 	}
 
 	if (g_hWnd) {
-		const UINT dpi = Ui::getDpi(g_hWnd);
-		const int realWidth = measureWindowWidth(g_hWnd, dpi);
-		const int realHeight = MulDiv(windowHeight, dpi, USER_DEFAULT_SCREEN_DPI);
-		SetWindowPos(g_hWnd, HWND_TOPMOST,
-			(monitor.right + monitor.left - realWidth) / 2,
-			workArea.bottom - realHeight - MulDiv(bottomMargin, dpi, USER_DEFAULT_SCREEN_DPI),
-			realWidth, realHeight, SWP_NOACTIVATE);
+		const UINT dpi = GetDpiForWindow(g_hWnd);
+		const int width = measureWindowWidth(g_hWnd, dpi), height = Ui::scale(windowHeight, dpi);
+		SetWindowPos(g_hWnd, HWND_TOPMOST, (monitor.right + monitor.left - width) / 2,
+			workArea.bottom - height - Ui::scale(bottomMargin, dpi), width, height, SWP_NOACTIVATE);
 
 		if (isNewWindow) {
 			animate(g_hWnd, true);
@@ -236,8 +147,6 @@ static void showMessageInternal(int delayMs) {
 		InvalidateRect(g_hWnd, NULL, FALSE);
 		UpdateWindow(g_hWnd);
 	}
-
-	Ui::endPerMonitorDpi(previousContext);
 }
 
 // The window lives on its own thread, so that animating it never delays the keyboard and mouse hooks

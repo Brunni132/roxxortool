@@ -86,7 +86,7 @@ void Flyout::applyStyle(HWND hWnd) {
 		const MARGINS wholeWindow = { -1, -1, -1, -1 };
 		DwmExtendFrameIntoClientArea(hWnd, &wholeWindow);
 	}
-	else if (Ui::isWindows10OrLater()) {
+	else {
 		const COLORREF tint = useAccentColor ? taskbarAccentColor : darkTheme ? RGB(31, 31, 31) : RGB(242, 242, 242);
 		enableWindows10Acrylic(hWnd, tint, WIN10_TINT_OPACITY);
 	}
@@ -95,62 +95,141 @@ void Flyout::applyStyle(HWND hWnd) {
 	SendMessage(hWnd, WM_NCACTIVATE, TRUE, 0);
 }
 
-void Flyout::paintBackground(HPAINTBUFFER buffer, const RECT& rect) {
+static void paintBackground(HPAINTBUFFER buffer, RGBQUAD* pixels, int stride, const RECT& rect) {
 	// Windows 11's own light backdrop is rather gray, so whiten it
 	const bool lightTint = isWindows11 && !darkTheme;
 	if (isWindows11 && (useAccentColor || lightTint)) {
 		// Let some of the backdrop show through the color
 		const COLORREF tint = lightTint ? RGB(255, 255, 255) : taskbarAccentColor;
 		const BYTE alpha = lightTint ? LIGHT_TINT_OPACITY : COLOR_TINT_OPACITY;
-		RGBQUAD* pixels;
-		int stride; // in pixels, can be wider than the window
-		if (SUCCEEDED(GetBufferedPaintBits(buffer, &pixels, &stride))) {
-			const RGBQUAD premultiplied = {
-				BYTE(GetBValue(tint) * alpha / 255),
-				BYTE(GetGValue(tint) * alpha / 255),
-				BYTE(GetRValue(tint) * alpha / 255),
-				alpha
-			};
-			for (int y = 0; y < rect.bottom; y++)
-				std::fill_n(pixels + y * stride, rect.right, premultiplied);
-		}
+		const RGBQUAD premultiplied = {
+			BYTE(GetBValue(tint) * alpha / 255),
+			BYTE(GetGValue(tint) * alpha / 255),
+			BYTE(GetRValue(tint) * alpha / 255),
+			alpha
+		};
+		for (int y = 0; y < rect.bottom; y++)
+			std::fill_n(pixels + y * stride, rect.right, premultiplied);
 	}
 	else {
 		BufferedPaintClear(buffer, NULL); // fully transparent: the backdrop shows through
 	}
 }
 
-HFONT Flyout::createFont(UINT dpi) {
-	return Ui::createSystemFont(dpi, TEXT_SIZE_FACTOR);
-}
-
 bool Flyout::isDark() {
 	return darkTheme;
 }
 
-COLORREF Flyout::accentColor() {
+HWND Flyout::create(const char* className, const char* title, WNDPROC wndProc, SIZE (*size)(UINT dpi)) {
+	HWND hWnd = Ui::createCentered(Ui::registerClass(className, wndProc), title, WS_POPUP, WS_EX_TOPMOST, size);
+	if (!hWnd) return NULL;
+	SetWindowLongPtr(hWnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(size)); // for WM_DPICHANGED
+	applyStyle(hWnd);
+	ShowWindow(hWnd, SW_SHOW);
+	SetForegroundWindow(hWnd);
+	return hWnd;
+}
+
+LRESULT Flyout::defWindowProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam) {
+	switch (message) {
+	case WM_ERASEBKGND:
+		return 1;
+
+	case WM_ACTIVATE:
+		if (LOWORD(wParam) == WA_INACTIVE) PostMessage(hWnd, WM_CLOSE, 0, 0);
+		return 0;
+
+	case WM_DPICHANGED:
+		if (const auto size = reinterpret_cast<SIZE(*)(UINT)>(GetWindowLongPtr(hWnd, GWLP_USERDATA))) {
+			const RECT* suggested = reinterpret_cast<RECT*>(lParam);
+			const SIZE newSize = size(LOWORD(wParam));
+			SetWindowPos(hWnd, NULL, suggested->left, suggested->top, newSize.cx, newSize.cy, SWP_NOZORDER | SWP_NOACTIVATE);
+			InvalidateRect(hWnd, NULL, FALSE);
+			return 0;
+		}
+		break;
+
+	case WM_SETTINGCHANGE:
+		applyStyle(hWnd);
+		InvalidateRect(hWnd, NULL, FALSE);
+		return 0;
+	}
+	return DefWindowProc(hWnd, message, wParam, lParam);
+}
+
+Flyout::Painter::Painter(HWND hWnd) : dpi(GetDpiForWindow(hWnd)), dark(darkTheme), hWnd(hWnd) {
+	HDC windowDc = BeginPaint(hWnd, &ps);
+	GetClientRect(hWnd, &rect);
+	buffer = BeginBufferedPaint(windowDc, &rect, BPBF_TOPDOWNDIB, NULL, &dc);
+	font = createFont(dpi);
+	theme = OpenThemeData(hWnd, L"WINDOW");
+	if (buffer && SUCCEEDED(GetBufferedPaintBits(buffer, &pixels, &stride))) {
+		paintBackground(buffer, pixels, stride, rect);
+		previousFont = SelectObject(dc, font);
+	}
+	else pixels = nullptr;
+}
+
+Flyout::Painter::~Painter() {
+	if (previousFont) SelectObject(dc, previousFont);
+	DeleteObject(font);
+	if (theme) CloseThemeData(theme);
+	if (buffer) EndBufferedPaint(buffer, TRUE);
+	EndPaint(hWnd, &ps);
+}
+
+COLORREF Flyout::Painter::accent() const {
 	// Windows uses a lighter shade on dark backgrounds
 	COLORREF color = RGB(0, 120, 212);
 	readAccentPalette(darkTheme ? 1 : 4, color);
 	return color;
 }
 
-void Flyout::drawText(HWND hWnd, HDC dc, const char* text, RECT rect, UINT format, bool dimmed, COLORREF color) {
+void Flyout::Painter::text(const char* text, RECT rect, UINT format, bool dimmed, COLORREF color) {
+	if (!theme) return;
 	WCHAR wideText[256];
 	MultiByteToWideChar(CP_UTF8, 0, text, -1, wideText, numberof(wideText));
-	HTHEME theme = OpenThemeData(hWnd, L"WINDOW");
-	if (!theme) return;
 	DTTOPTS options = { sizeof(options) };
 	options.dwFlags = DTT_COMPOSITED | DTT_TEXTCOLOR;
 	options.crText = color != CLR_INVALID ? color
-		: dimmed ? (darkTheme ? RGB(120, 120, 120) : RGB(160, 160, 160)) : darkTheme ? RGB(255, 255, 255) : RGB(27, 27, 27);
+		: dimmed ? (dark ? RGB(120, 120, 120) : RGB(160, 160, 160)) : dark ? RGB(255, 255, 255) : RGB(27, 27, 27);
 	DrawThemeTextEx(theme, dc, 0, 0, wideText, -1, format, &rect, &options);
-	CloseThemeData(theme);
 }
 
-// Antialiased rounded rectangle, blended over the premultiplied pixels (GDI shapes would stay transparent on the backdrop)
-void Flyout::fillRoundRect(RGBQUAD* pixels, int stride, const RECT& clip,
-	double left, double top, double right, double bottom, double radius, COLORREF color, BYTE opacity, double outline) {
+void Flyout::Painter::icon(const char* glyph, RECT rect, int size, COLORREF color) {
+	HFONT iconFont = CreateFontW(-scale(size), 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
+		OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Segoe Fluent Icons");
+	SelectObject(dc, iconFont);
+	// Windows 10 doesn't have Segoe Fluent Icons, and font substitution would pick a font without the icons
+	WCHAR face[LF_FACESIZE];
+	GetTextFaceW(dc, LF_FACESIZE, face);
+	if (wcscmp(face, L"Segoe Fluent Icons")) {
+		LOGFONTW info;
+		GetObjectW(iconFont, sizeof(info), &info);
+		wcscpy_s(info.lfFaceName, L"Segoe MDL2 Assets");
+		SelectObject(dc, font);
+		DeleteObject(iconFont);
+		iconFont = CreateFontIndirectW(&info);
+		SelectObject(dc, iconFont);
+	}
+	text(glyph, rect, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX, false, color);
+	SelectObject(dc, font);
+	DeleteObject(iconFont);
+}
+
+void Flyout::Painter::button(const RECT& r, double radius, bool pressed, bool enabled) {
+	const bool dimmed = pressed || !enabled;
+	fill(r, radius, RGB(255, 255, 255), dark ? (dimmed ? 15 : 30) : (dimmed ? 120 : 200));
+}
+
+void Flyout::Painter::focusRing(const RECT& around, double radius) {
+	const double margin = scale(3);
+	fill(around.left - margin, around.top - margin, around.right + margin, around.bottom + margin, radius + margin, contrast(), 255, scale(2));
+}
+
+// Blended over the premultiplied pixels
+void Flyout::Painter::fill(double left, double top, double right, double bottom, double radius, COLORREF color, BYTE opacity, double outline) {
+	const RECT& clip = rect;
 	const double centerX = (left + right) / 2, centerY = (top + bottom) / 2;
 	const double innerHalfWidth = (right - left) / 2 - radius, innerHalfHeight = (bottom - top) / 2 - radius;
 	const int fromY = (std::max)(int(floor(top)), int(clip.top)), toY = (std::min)(int(ceil(bottom)), int(clip.bottom));

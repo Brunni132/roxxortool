@@ -62,59 +62,17 @@ static void run(int i) {
 }
 
 static void paint(HWND hWnd) {
-	PAINTSTRUCT ps;
-	HDC windowDc = BeginPaint(hWnd, &ps);
-	RECT rect;
-	GetClientRect(hWnd, &rect);
-	HDC dc;
-	HPAINTBUFFER buffer = BeginBufferedPaint(windowDc, &rect, BPBF_TOPDOWNDIB, NULL, &dc);
-	RGBQUAD* pixels;
-	int stride;
-	if (buffer && SUCCEEDED(GetBufferedPaintBits(buffer, &pixels, &stride))) {
-		Flyout::paintBackground(buffer, rect);
-		const UINT dpi = Ui::getDpi(hWnd);
-		const bool dark = Flyout::isDark();
-		HFONT font = Flyout::createFont(dpi);
-		HFONT iconFont = CreateFontW(-scale(ICON_SIZE, dpi), 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
-			OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Segoe Fluent Icons");
-		LOGFONTW iconFontInfo;
-		// Windows 10 doesn't have Segoe Fluent Icons, and font substitution would pick a font without the icons
-		GetObjectW(iconFont, sizeof(iconFontInfo), &iconFontInfo);
-		HGDIOBJ previousFont = SelectObject(dc, iconFont);
-		WCHAR face[LF_FACESIZE];
-		GetTextFaceW(dc, LF_FACESIZE, face);
-		if (wcscmp(face, L"Segoe Fluent Icons")) {
-			SelectObject(dc, previousFont);
-			DeleteObject(iconFont);
-			wcscpy_s(iconFontInfo.lfFaceName, L"Segoe MDL2 Assets");
-			iconFont = CreateFontIndirectW(&iconFontInfo);
-			previousFont = SelectObject(dc, iconFont);
-		}
-
-		for (int i = 0; i < ITEM_COUNT; i++) {
-			const RECT button = buttonRect(i, dpi);
-			Flyout::fillRoundRect(pixels, stride, rect, button.left, button.top, button.right, button.bottom, scale(BUTTON_RADIUS, dpi),
-				RGB(255, 255, 255), dark ? (pressed == i ? 15 : 30) : (pressed == i ? 120 : 200));
-			if (showFocus && focused == i) {
-				const double margin = scale(3, dpi);
-				Flyout::fillRoundRect(pixels, stride, rect, button.left - margin, button.top - margin, button.right + margin, button.bottom + margin,
-					scale(BUTTON_RADIUS, dpi) + margin, dark ? RGB(255, 255, 255) : RGB(0, 0, 0), 255, scale(2, dpi));
-			}
-
-			SelectObject(dc, iconFont);
-			RECT icon = { button.left, button.top + scale(ICON_TOP, dpi), button.right, button.top + scale(ICON_TOP + ICON_HEIGHT, dpi) };
-			Flyout::drawText(hWnd, dc, items[i].icon, icon, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
-			SelectObject(dc, font);
-			RECT label = { button.left + scale(LABEL_MARGIN, dpi), icon.bottom, button.right - scale(LABEL_MARGIN, dpi), button.bottom };
-			Flyout::drawText(hWnd, dc, items[i].label, label, DT_CENTER | DT_WORDBREAK | DT_NOPREFIX);
-		}
-
-		SelectObject(dc, previousFont);
-		DeleteObject(iconFont);
-		DeleteObject(font);
+	Flyout::Painter p(hWnd);
+	if (!p) return;
+	for (int i = 0; i < ITEM_COUNT; i++) {
+		const RECT button = buttonRect(i, p.dpi);
+		p.button(button, p.scale(BUTTON_RADIUS), pressed == i);
+		if (showFocus && focused == i) p.focusRing(button, p.scale(BUTTON_RADIUS));
+		const RECT icon = { button.left, button.top + p.scale(ICON_TOP), button.right, button.top + p.scale(ICON_TOP + ICON_HEIGHT) };
+		p.icon(items[i].icon, icon, ICON_SIZE);
+		const RECT label = { button.left + p.scale(LABEL_MARGIN), icon.bottom, button.right - p.scale(LABEL_MARGIN), button.bottom };
+		p.text(items[i].label, label, DT_CENTER | DT_WORDBREAK | DT_NOPREFIX);
 	}
-	if (buffer) EndBufferedPaint(buffer, TRUE);
-	EndPaint(hWnd, &ps);
 }
 
 static LRESULT CALLBACK WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam) {
@@ -123,11 +81,8 @@ static LRESULT CALLBACK WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM l
 		paint(hWnd);
 		return 0;
 
-	case WM_ERASEBKGND:
-		return 1;
-
 	case WM_LBUTTONDOWN:
-		pressed = buttonAt({ GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam) }, Ui::getDpi(hWnd));
+		pressed = buttonAt({ GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam) }, GetDpiForWindow(hWnd));
 		if (pressed >= 0) focused = pressed;
 		showFocus = false;
 		SetCapture(hWnd);
@@ -135,7 +90,7 @@ static LRESULT CALLBACK WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM l
 		return 0;
 
 	case WM_LBUTTONUP: {
-		const int released = buttonAt({ GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam) }, Ui::getDpi(hWnd));
+		const int released = buttonAt({ GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam) }, GetDpiForWindow(hWnd));
 		const bool clicked = pressed >= 0 && released == pressed;
 		ReleaseCapture();
 		if (clicked) run(released);
@@ -161,29 +116,11 @@ static LRESULT CALLBACK WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM l
 		InvalidateRect(hWnd, NULL, FALSE);
 		return 0;
 
-	case WM_ACTIVATE:
-		// Closes when clicking elsewhere, like the flyouts of Windows
-		if (LOWORD(wParam) == WA_INACTIVE) PostMessage(hWnd, WM_CLOSE, 0, 0);
-		return 0;
-
-	case WM_DPICHANGED: {
-		const RECT* suggested = reinterpret_cast<RECT*>(lParam);
-		const SIZE size = windowSize(LOWORD(wParam));
-		SetWindowPos(hWnd, NULL, suggested->left, suggested->top, size.cx, size.cy, SWP_NOZORDER | SWP_NOACTIVATE);
-		InvalidateRect(hWnd, NULL, FALSE);
-		return 0;
-	}
-
-	case WM_SETTINGCHANGE:
-		Flyout::applyStyle(hWnd);
-		InvalidateRect(hWnd, NULL, FALSE);
-		return 0;
-
 	case WM_DESTROY:
 		window = NULL;
 		return 0;
 	}
-	return DefWindowProc(hWnd, message, wParam, lParam);
+	return Flyout::defWindowProc(hWnd, message, wParam, lParam);
 }
 
 void QuickMenuWindow::show() {
@@ -192,36 +129,8 @@ void QuickMenuWindow::show() {
 		return;
 	}
 
-	static bool registered = false;
-	if (!registered) {
-		WNDCLASSA windowClass = {};
-		windowClass.lpfnWndProc = WndProc;
-		windowClass.hInstance = GetModuleHandle(NULL);
-		windowClass.hCursor = LoadCursor(NULL, IDC_ARROW);
-		windowClass.lpszClassName = "RoxxorTool.QuickMenuWindow";
-		registered = RegisterClassA(&windowClass) != 0;
-	}
-
-	// Real pixels, so that it stays sharp on scaled screens
-	const DPI_AWARENESS_CONTEXT previousContext = Ui::beginPerMonitorDpi();
-
-	// Centered on the screen in use
-	MONITORINFO monitor = { sizeof(monitor) };
-	GetMonitorInfo(MonitorFromWindow(GetForegroundWindow(), MONITOR_DEFAULTTOPRIMARY), &monitor);
-	const RECT& area = monitor.rcWork;
-	window = CreateWindowExA(WS_EX_TOPMOST, "RoxxorTool.QuickMenuWindow", "RoxxorTool", WS_POPUP,
-		area.left, area.top, 1, 1, NULL, NULL, GetModuleHandle(NULL), NULL); // on that screen, to get its DPI
-	if (window) {
-		// Opened with the keyboard, so the focus shows right away
-		focused = 0;
-		showFocus = true;
-		const SIZE size = windowSize(Ui::getDpi(window));
-		SetWindowPos(window, NULL, (area.left + area.right - size.cx) / 2, (area.top + area.bottom - size.cy) / 2,
-			size.cx, size.cy, SWP_NOZORDER | SWP_NOACTIVATE);
-		Flyout::applyStyle(window);
-		ShowWindow(window, SW_SHOW);
-		SetForegroundWindow(window);
-	}
-
-	Ui::endPerMonitorDpi(previousContext);
+	// Opened with the keyboard, so the focus shows right away
+	focused = 0;
+	showFocus = true;
+	window = Flyout::create("RoxxorTool.QuickMenuWindow", "RoxxorTool", WndProc, windowSize);
 }

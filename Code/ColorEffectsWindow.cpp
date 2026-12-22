@@ -53,7 +53,6 @@ static void apply() {
 		if (neutral) return;
 	}
 
-	// Loaded at runtime: the Magnification API doesn't have this before Windows 8
 	if (!initialized) printf("Using magnification API\n");
 	static const HMODULE dll = LoadLibraryA("Magnification.dll");
 	if (!dll) return;
@@ -99,7 +98,7 @@ static void apply() {
 	magSetFullscreenColorEffect(&effect);
 }
 
-// Window drawn like the status window. Sizes are in pixels at 100% scaling
+// A flyout, like the status window. Sizes are in pixels at 100% scaling
 // Each row: name | slider | value. The window width follows from the columns. The track is inset by THUMB_RADIUS
 // in its column, so the visible gap between the text and the track is COLUMN_GAP + THUMB_RADIUS
 constexpr int PADDING = 20, ROW_HEIGHT = 36, NAME_WIDTH = 90, SLIDER_WIDTH = 314, VALUE_WIDTH = 48, COLUMN_GAP = 4;
@@ -112,30 +111,48 @@ constexpr int PAGE_STEP = 5; // a click beside the thumb, PgUp/PgDn or Left/Righ
 
 static HWND window;
 static int draggedSlider = -1;
-static bool resetPressed, unclipPressed, togglePressed;
-// Keyboard focus: the sliders, then the buttons. The focus ring only shows once the keyboard was used, like in Windows
-enum { FOCUS_TOGGLE = SETTING_COUNT, FOCUS_UNCLIP, FOCUS_RESET, FOCUS_COUNT }; // in the order of the row
-static int focused;
+// Keyboard focus and mouse presses: the sliders, then the buttons, in the order of the row. The focus ring only shows once
+// the keyboard was used, like in Windows
+enum { TOGGLE = SETTING_COUNT, UNCLIP, RESET, ITEM_COUNT };
+static int focused, pressed = -1;
 static bool showFocus;
 
 struct Layout {
 	UINT dpi;
-	int scale(int value) const { return MulDiv(value, dpi, USER_DEFAULT_SCREEN_DPI); }
-	RECT name(int i) const {
+	int scale(int value) const { return Ui::scale(value, dpi); }
+	RECT row(int i, int left, int right) const {
 		const int top = scale(PADDING + i * ROW_HEIGHT);
-		return { scale(PADDING), top, scale(PADDING + NAME_WIDTH), top + scale(ROW_HEIGHT) };
+		return { scale(left), top, scale(right), top + scale(ROW_HEIGHT) };
 	}
-	RECT slider(int i) const {
-		const RECT row = name(i);
-		return { scale(PADDING + NAME_WIDTH + COLUMN_GAP), row.top, scale(WIDTH - PADDING - VALUE_WIDTH - COLUMN_GAP), row.bottom };
+	RECT name(int i) const { return row(i, PADDING, PADDING + NAME_WIDTH); }
+	RECT value(int i) const { return row(i, WIDTH - PADDING - VALUE_WIDTH, WIDTH - PADDING); }
+	// A slider (i < SETTING_COUNT), the "Disable temporarily" checkbox with its label, or a button
+	RECT item(int i) const {
+		if (i < SETTING_COUNT) return row(i, PADDING + NAME_WIDTH + COLUMN_GAP, WIDTH - PADDING - VALUE_WIDTH - COLUMN_GAP);
+		const int top = scale(PADDING + SETTING_COUNT * ROW_HEIGHT + BUTTON_GAP);
+		RECT rect = { scale(WIDTH - PADDING - BUTTON_WIDTH), top, scale(WIDTH - PADDING), top + scale(BUTTON_HEIGHT) }; // Reset
+		if (i == UNCLIP) OffsetRect(&rect, -scale(BUTTON_WIDTH + BUTTON_GAP), 0);
+		if (i == TOGGLE) {
+			rect.left = scale(PADDING);
+			rect.right = rect.left + scale(CHECKBOX_WIDTH);
+		}
+		return rect;
 	}
-	RECT value(int i) const {
-		const RECT row = name(i);
-		return { scale(WIDTH - PADDING - VALUE_WIDTH), row.top, scale(WIDTH - PADDING), row.bottom };
+	int itemAt(POINT point) const {
+		for (int i = 0; i < ITEM_COUNT; i++) {
+			const RECT rect = item(i);
+			if (PtInRect(&rect, point)) return i;
+		}
+		return -1;
+	}
+	RECT checkbox() const {
+		const RECT row = item(TOGGLE);
+		const int top = (row.top + row.bottom - scale(CHECKBOX_SIZE)) / 2;
+		return { row.left, top, row.left + scale(CHECKBOX_SIZE), top + scale(CHECKBOX_SIZE) };
 	}
 	// Range of the center of the thumb (the same for all sliders)
-	int trackLeft() const { return slider(0).left + scale(THUMB_RADIUS); }
-	int trackRight() const { return slider(0).right - scale(THUMB_RADIUS); }
+	int trackLeft() const { return item(0).left + scale(THUMB_RADIUS); }
+	int trackRight() const { return item(0).right - scale(THUMB_RADIUS); }
 	int thumbX(int i) const {
 		const Setting& s = settings[i];
 		return trackLeft() + MulDiv(s.value - s.minimum, trackRight() - trackLeft(), s.maximum - s.minimum);
@@ -144,33 +161,13 @@ struct Layout {
 		const Setting& s = settings[i];
 		return s.minimum + int(lround(double(x - trackLeft()) * (s.maximum - s.minimum) / (trackRight() - trackLeft())));
 	}
-	RECT reset() const {
-		const int top = scale(PADDING + SETTING_COUNT * ROW_HEIGHT + BUTTON_GAP);
-		return { scale(WIDTH - PADDING - BUTTON_WIDTH), top, scale(WIDTH - PADDING), top + scale(BUTTON_HEIGHT) };
-	}
-	RECT unclip() const { // left of Reset
-		RECT rect = reset();
-		OffsetRect(&rect, -scale(BUTTON_WIDTH + BUTTON_GAP), 0);
-		return rect;
-	}
-	RECT toggle() const { // the "Temp. disable" checkbox and its label, at the start of the row
-		RECT rect = reset();
-		rect.left = scale(PADDING);
-		rect.right = rect.left + scale(CHECKBOX_WIDTH);
-		return rect;
-	}
-	RECT checkbox() const {
-		const RECT row = toggle();
-		const int top = (row.top + row.bottom - scale(CHECKBOX_SIZE)) / 2;
-		return { row.left, top, row.left + scale(CHECKBOX_SIZE), top + scale(CHECKBOX_SIZE) };
-	}
-	SIZE size() const {
-		return { scale(WIDTH), scale(PADDING + SETTING_COUNT * ROW_HEIGHT + BUTTON_GAP + BUTTON_HEIGHT + PADDING) };
+	static SIZE size(UINT dpi) {
+		return { Ui::scale(WIDTH, dpi), Ui::scale(PADDING + SETTING_COUNT * ROW_HEIGHT + BUTTON_GAP + BUTTON_HEIGHT + PADDING, dpi) };
 	}
 };
 
 static Layout layoutOf(HWND hWnd) {
-	return { Ui::getDpi(hWnd) };
+	return { GetDpiForWindow(hWnd) };
 }
 
 static const char* const names[SETTING_COUNT] = { "Black level", "Addition", "Multiplication", "Saturation", "Temperature" };
@@ -213,89 +210,61 @@ static void toggleDisabled() {
 	InvalidateRect(window, NULL, FALSE);
 }
 
+static void activate(int item) {
+	if (item == RESET) resetAll();
+	else if (item == UNCLIP) unclip();
+	else if (item == TOGGLE) toggleDisabled();
+}
+
 static void paint(HWND hWnd) {
-	PAINTSTRUCT ps;
-	HDC windowDc = BeginPaint(hWnd, &ps);
-	RECT rect;
-	GetClientRect(hWnd, &rect);
-	HDC dc;
-	HPAINTBUFFER buffer = BeginBufferedPaint(windowDc, &rect, BPBF_TOPDOWNDIB, NULL, &dc);
-	RGBQUAD* pixels;
-	int stride;
-	if (buffer && SUCCEEDED(GetBufferedPaintBits(buffer, &pixels, &stride))) {
-		Flyout::paintBackground(buffer, rect);
-		const Layout layout = layoutOf(hWnd);
-		const bool dark = Flyout::isDark();
-		const COLORREF accent = Flyout::accentColor(), contrast = dark ? RGB(255, 255, 255) : RGB(0, 0, 0);
-		auto fill = [&](double left, double top, double right, double bottom, double radius, COLORREF color, BYTE opacity, double outline = 0) {
-			Flyout::fillRoundRect(pixels, stride, rect, left, top, right, bottom, radius, color, opacity, outline);
-		};
-		HFONT font = Flyout::createFont(layout.dpi);
-		HGDIOBJ previousFont = SelectObject(dc, font);
+	Flyout::Painter p(hWnd);
+	if (!p) return;
+	const Layout layout = { p.dpi };
+	const COLORREF accent = p.accent(), contrast = p.contrast();
+	for (int i = 0; i < SETTING_COUNT; i++) {
+		char text[64];
+		describe(i, text);
+		p.text(names[i], layout.name(i), DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+		p.text(text, layout.value(i), DT_RIGHT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
 
-		for (int i = 0; i < SETTING_COUNT; i++) {
-			char text[64];
-			describe(i, text);
-			Flyout::drawText(hWnd, dc, names[i], layout.name(i), DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
-			Flyout::drawText(hWnd, dc, text, layout.value(i), DT_RIGHT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+		// Track, in the accent color up to the thumb
+		const RECT slider = layout.item(i);
+		const double y = (slider.top + slider.bottom) / 2.0, half = layout.scale(TRACK_THICKNESS) / 2.0;
+		const double x = layout.thumbX(i);
+		p.fill(layout.trackLeft() - half, y - half, layout.trackRight() + half, y + half, half, contrast, p.dark ? 140 : 115);
+		p.fill(layout.trackLeft() - half, y - half, x, y + half, half, accent, 255);
 
-			// Track, in the accent color up to the thumb
-			const RECT slider = layout.slider(i);
-			const double y = (slider.top + slider.bottom) / 2.0, half = layout.scale(TRACK_THICKNESS) / 2.0;
-			const double x = layout.thumbX(i);
-			fill(layout.trackLeft() - half, y - half, layout.trackRight() + half, y + half, half, contrast, dark ? 140 : 115);
-			fill(layout.trackLeft() - half, y - half, x, y + half, half, accent, 255);
-
-			// Thumb: a ring around an accent dot, which grows while dragged
-			const double ring = layout.scale(THUMB_RADIUS);
-			const double dot = layout.scale(draggedSlider == i ? THUMB_DOT_DRAGGED_RADIUS : THUMB_DOT_RADIUS);
-			fill(x - ring - 1, y - ring - 1, x + ring + 1, y + ring + 1, ring + 1, contrast, 30);
-			fill(x - ring, y - ring, x + ring, y + ring, ring, dark ? RGB(69, 69, 69) : RGB(255, 255, 255), 255);
-			fill(x - dot, y - dot, x + dot, y + dot, dot, accent, 255);
-		}
-
-		auto drawButton = [&](const RECT& button, const char* text, bool pressed, bool enabled = true) {
-			fill(button.left, button.top, button.right, button.bottom, layout.scale(BUTTON_RADIUS),
-				RGB(255, 255, 255), dark ? (pressed || !enabled ? 15 : 30) : (pressed || !enabled ? 120 : 200));
-			Flyout::drawText(hWnd, dc, text, button, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX, !enabled);
-		};
-		drawButton(layout.unclip(), "Unclip", unclipPressed, clips());
-		drawButton(layout.reset(), "Reset", resetPressed);
-
-		// "Temp. disable" checkbox: filled with the accent color and a check mark when checked (disabled), else an outline
-		const RECT box = layout.checkbox(), toggle = layout.toggle();
-		const double boxRadius = layout.scale(CHECKBOX_RADIUS);
-		if (disabled) fill(box.left, box.top, box.right, box.bottom, boxRadius, accent, togglePressed ? 200 : 255);
-		else {
-			fill(box.left, box.top, box.right, box.bottom, boxRadius, contrast, togglePressed ? 25 : 10);
-			fill(box.left, box.top, box.right, box.bottom, boxRadius, contrast, 140, layout.scale(1));
-		}
-		if (disabled) {
-			// Segoe MDL2 Assets: on Windows 10 and 11
-			HFONT iconFont = CreateFontW(-layout.scale(CHECK_SIZE), 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
-				OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Segoe MDL2 Assets");
-			SelectObject(dc, iconFont);
-			Flyout::drawText(hWnd, dc, "\uE73E", box, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX, false,
-				dark ? RGB(0, 0, 0) : RGB(255, 255, 255)); // contrasts with the accent color, which is lighter in dark mode
-			SelectObject(dc, font);
-			DeleteObject(iconFont);
-		}
-		RECT label = toggle;
-		label.left = box.right + layout.scale(CHECKBOX_GAP);
-		Flyout::drawText(hWnd, dc, "Disable temporarily", label, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
-		if (showFocus) {
-			const RECT item = focused == FOCUS_UNCLIP ? layout.unclip() : focused == FOCUS_TOGGLE ? layout.toggle()
-				: focused == FOCUS_RESET ? layout.reset() : layout.slider(focused);
-			const double margin = layout.scale(3);
-			fill(item.left - margin, item.top - margin, item.right + margin, item.bottom + margin, layout.scale(BUTTON_RADIUS) + margin,
-				contrast, 255, layout.scale(2));
-		}
-
-		SelectObject(dc, previousFont);
-		DeleteObject(font);
+		// Thumb: a ring around an accent dot, which grows while dragged
+		const double ring = layout.scale(THUMB_RADIUS);
+		const double dot = layout.scale(draggedSlider == i ? THUMB_DOT_DRAGGED_RADIUS : THUMB_DOT_RADIUS);
+		p.fill(x - ring - 1, y - ring - 1, x + ring + 1, y + ring + 1, ring + 1, contrast, 30);
+		p.fill(x - ring, y - ring, x + ring, y + ring, ring, p.dark ? RGB(69, 69, 69) : RGB(255, 255, 255), 255);
+		p.fill(x - dot, y - dot, x + dot, y + dot, dot, accent, 255);
 	}
-	if (buffer) EndBufferedPaint(buffer, TRUE);
-	EndPaint(hWnd, &ps);
+
+	for (int i : { UNCLIP, RESET }) {
+		const bool enabled = i == RESET || clips();
+		const RECT button = layout.item(i);
+		p.button(button, layout.scale(BUTTON_RADIUS), pressed == i, enabled);
+		p.text(i == RESET ? "Reset" : "Unclip", button, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX, !enabled);
+	}
+
+	// "Disable temporarily" checkbox: filled with the accent color and a check mark when checked, else an outline
+	const RECT box = layout.checkbox();
+	const double boxRadius = layout.scale(CHECKBOX_RADIUS);
+	if (disabled) {
+		p.fill(box, boxRadius, accent, pressed == TOGGLE ? 200 : 255);
+		p.icon("\uE73E", box, CHECK_SIZE, p.dark ? RGB(0, 0, 0) : RGB(255, 255, 255)); // contrasts with the accent color, lighter in dark mode
+	}
+	else {
+		p.fill(box, boxRadius, contrast, pressed == TOGGLE ? 25 : 10);
+		p.fill(box, boxRadius, contrast, 140, layout.scale(1));
+	}
+	RECT label = layout.item(TOGGLE);
+	label.left = box.right + layout.scale(CHECKBOX_GAP);
+	p.text("Disable temporarily", label, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+
+	if (showFocus) p.focusRing(layout.item(focused), layout.scale(BUTTON_RADIUS));
 }
 
 static LRESULT CALLBACK WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam) {
@@ -304,31 +273,19 @@ static LRESULT CALLBACK WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM l
 		paint(hWnd);
 		return 0;
 
-	case WM_ERASEBKGND:
-		return 1;
-
 	case WM_LBUTTONDOWN: {
 		const Layout layout = layoutOf(hWnd);
 		const POINT point = { GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam) };
+		const int item = layout.itemAt(point);
 		SetCapture(hWnd);
-		for (int i = 0; i < SETTING_COUNT; i++) {
-			const RECT slider = layout.slider(i);
-			if (!PtInRect(&slider, point)) continue;
+		if (item >= 0 && item < SETTING_COUNT) {
 			// The thumb is dragged; beside it, the value moves by a step towards the click
-			const int thumbX = layout.thumbX(i);
-			focused = i;
-			if (abs(point.x - thumbX) <= layout.scale(THUMB_RADIUS)) draggedSlider = i;
-			else setValue(i, settings[i].value + (point.x > thumbX ? PAGE_STEP : -PAGE_STEP));
+			const int thumbX = layout.thumbX(item);
+			focused = item;
+			if (abs(point.x - thumbX) <= layout.scale(THUMB_RADIUS)) draggedSlider = item;
+			else setValue(item, settings[item].value + (point.x > thumbX ? PAGE_STEP : -PAGE_STEP));
 		}
-		const RECT reset = layout.reset();
-		resetPressed = PtInRect(&reset, point) != FALSE;
-		if (resetPressed) focused = FOCUS_RESET;
-		const RECT unclipButton = layout.unclip();
-		unclipPressed = PtInRect(&unclipButton, point) && clips();
-		if (unclipPressed) focused = FOCUS_UNCLIP;
-		const RECT toggle = layout.toggle();
-		togglePressed = PtInRect(&toggle, point) != FALSE;
-		if (togglePressed) focused = FOCUS_TOGGLE;
+		else if (item >= 0 && (item != UNCLIP || clips())) focused = pressed = item;
 		showFocus = false;
 		InvalidateRect(hWnd, NULL, FALSE);
 		return 0;
@@ -338,55 +295,26 @@ static LRESULT CALLBACK WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM l
 		if (draggedSlider >= 0) setValue(draggedSlider, layoutOf(hWnd).valueAt(draggedSlider, GET_X_LPARAM(lParam)));
 		return 0;
 
-	case WM_LBUTTONUP: {
-		const Layout layout = layoutOf(hWnd);
-		const RECT reset = layout.reset(), unclipButton = layout.unclip(), toggle = layout.toggle();
-		const POINT point = { GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam) };
-		if (resetPressed && PtInRect(&reset, point)) resetAll();
-		if (unclipPressed && PtInRect(&unclipButton, point)) unclip();
-		if (togglePressed && PtInRect(&toggle, point)) toggleDisabled();
-		ReleaseCapture(); // ends the drag in WM_CAPTURECHANGED
+	case WM_LBUTTONUP:
+		if (pressed >= 0 && layoutOf(hWnd).itemAt({ GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam) }) == pressed) activate(pressed);
+		ReleaseCapture(); // ends the drag or the press in WM_CAPTURECHANGED
 		return 0;
-	}
 
 	case WM_CAPTURECHANGED:
-		draggedSlider = -1;
-		resetPressed = unclipPressed = togglePressed = false;
+		draggedSlider = pressed = -1;
 		InvalidateRect(hWnd, NULL, FALSE);
 		return 0;
 
 	case WM_KEYDOWN:
 		showFocus = true;
 		if (wParam == VK_ESCAPE) DestroyWindow(hWnd);
-		else if (wParam == VK_TAB) focused = (focused + (GetKeyState(VK_SHIFT) < 0 ? FOCUS_COUNT - 1 : 1)) % FOCUS_COUNT;
-		else if (wParam == VK_UP || wParam == VK_DOWN) focused = (focused + (wParam == VK_UP ? FOCUS_COUNT - 1 : 1)) % FOCUS_COUNT;
+		else if (wParam == VK_TAB) focused = (focused + (GetKeyState(VK_SHIFT) < 0 ? ITEM_COUNT - 1 : 1)) % ITEM_COUNT;
+		else if (wParam == VK_UP || wParam == VK_DOWN) focused = (focused + (wParam == VK_UP ? ITEM_COUNT - 1 : 1)) % ITEM_COUNT;
 		else if (focused < SETTING_COUNT && (wParam == VK_LEFT || wParam == VK_RIGHT)) {
 			const int step = GetKeyState(VK_SHIFT) < 0 ? 1 : PAGE_STEP; // Shift: fine step
 			setValue(focused, settings[focused].value + (wParam == VK_RIGHT ? step : -step));
 		}
-		else if (wParam == VK_SPACE || wParam == VK_RETURN) {
-			if (focused == FOCUS_RESET) resetAll();
-			else if (focused == FOCUS_UNCLIP) unclip();
-			else if (focused == FOCUS_TOGGLE) toggleDisabled();
-		}
-		InvalidateRect(hWnd, NULL, FALSE);
-		return 0;
-
-	case WM_ACTIVATE:
-		// Closes when clicking elsewhere, like the flyouts of Windows
-		if (LOWORD(wParam) == WA_INACTIVE) PostMessage(hWnd, WM_CLOSE, 0, 0);
-		return 0;
-
-	case WM_DPICHANGED: {
-		const RECT* suggested = reinterpret_cast<RECT*>(lParam);
-		const SIZE size = Layout{ LOWORD(wParam) }.size();
-		SetWindowPos(hWnd, NULL, suggested->left, suggested->top, size.cx, size.cy, SWP_NOZORDER | SWP_NOACTIVATE);
-		InvalidateRect(hWnd, NULL, FALSE);
-		return 0;
-	}
-
-	case WM_SETTINGCHANGE:
-		Flyout::applyStyle(hWnd);
+		else if (wParam == VK_SPACE || wParam == VK_RETURN) activate(focused);
 		InvalidateRect(hWnd, NULL, FALSE);
 		return 0;
 
@@ -394,7 +322,7 @@ static LRESULT CALLBACK WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM l
 		window = NULL;
 		return 0;
 	}
-	return DefWindowProc(hWnd, message, wParam, lParam);
+	return Flyout::defWindowProc(hWnd, message, wParam, lParam);
 }
 
 void ColorEffectsWindow::init() {
@@ -414,33 +342,5 @@ void ColorEffectsWindow::showWindow() {
 		return;
 	}
 
-	static bool registered = false;
-	if (!registered) {
-		WNDCLASSA windowClass = {};
-		windowClass.lpfnWndProc = WndProc;
-		windowClass.hInstance = GetModuleHandle(NULL);
-		windowClass.hCursor = LoadCursor(NULL, IDC_ARROW);
-		windowClass.lpszClassName = "RoxxorTool.ColorEffectsWindow";
-		registered = RegisterClassA(&windowClass) != 0;
-	}
-
-	// Real pixels, so that it stays sharp on scaled screens
-	const DPI_AWARENESS_CONTEXT previousContext = Ui::beginPerMonitorDpi();
-
-	// Centered on the screen in use
-	MONITORINFO monitor = { sizeof(monitor) };
-	GetMonitorInfo(MonitorFromWindow(GetForegroundWindow(), MONITOR_DEFAULTTOPRIMARY), &monitor);
-	const RECT& area = monitor.rcWork;
-	window = CreateWindowExA(WS_EX_TOPMOST, "RoxxorTool.ColorEffectsWindow", "Screen colors", WS_POPUP,
-		area.left, area.top, 1, 1, NULL, NULL, GetModuleHandle(NULL), NULL); // on that screen, to get its DPI
-	if (window) {
-		const SIZE size = layoutOf(window).size();
-		SetWindowPos(window, NULL, (area.left + area.right - size.cx) / 2, (area.top + area.bottom - size.cy) / 2,
-			size.cx, size.cy, SWP_NOZORDER | SWP_NOACTIVATE);
-		Flyout::applyStyle(window);
-		ShowWindow(window, SW_SHOW);
-		SetForegroundWindow(window);
-	}
-
-	Ui::endPerMonitorDpi(previousContext);
+	window = Flyout::create("RoxxorTool.ColorEffectsWindow", "Screen colors", WndProc, Layout::size);
 }

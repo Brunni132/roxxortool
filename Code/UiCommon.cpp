@@ -3,54 +3,39 @@
 
 #include <cmath>
 
-// Windows 10 functions, looked up at runtime so that the program still starts on older versions
-static const auto pGetDpiForWindow = reinterpret_cast<UINT(WINAPI*)(HWND)>(
-	GetProcAddress(GetModuleHandleA("user32.dll"), "GetDpiForWindow"));
-static const auto pSetThreadDpiAwarenessContext = reinterpret_cast<DPI_AWARENESS_CONTEXT(WINAPI*)(DPI_AWARENESS_CONTEXT)>(
-	GetProcAddress(GetModuleHandleA("user32.dll"), "SetThreadDpiAwarenessContext"));
-static const auto pSystemParametersInfoForDpi = reinterpret_cast<BOOL(WINAPI*)(UINT, UINT, PVOID, UINT, UINT)>(
-	GetProcAddress(GetModuleHandleA("user32.dll"), "SystemParametersInfoForDpi"));
-
-static UINT systemDpi() {
-	HDC screen = GetDC(NULL);
-	const UINT dpi = GetDeviceCaps(screen, LOGPIXELSY);
-	ReleaseDC(NULL, screen);
-	return dpi;
-}
-
-UINT Ui::getDpi(HWND hWnd) {
-	return pGetDpiForWindow ? pGetDpiForWindow(hWnd) : systemDpi();
-}
-
-int Ui::scale(int value, UINT dpi) {
-	return MulDiv(value, dpi, USER_DEFAULT_SCREEN_DPI);
-}
-
-DPI_AWARENESS_CONTEXT Ui::beginPerMonitorDpi() {
-	return pSetThreadDpiAwarenessContext ? pSetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) : NULL;
-}
-
-void Ui::endPerMonitorDpi(DPI_AWARENESS_CONTEXT previous) {
-	if (previous) pSetThreadDpiAwarenessContext(previous);
-}
-
 HFONT Ui::createSystemFont(UINT dpi, double sizeFactor) {
 	NONCLIENTMETRICSW metrics = { sizeof(metrics) };
-	if (pSystemParametersInfoForDpi) {
-		pSystemParametersInfoForDpi(SPI_GETNONCLIENTMETRICS, sizeof(metrics), &metrics, 0, dpi);
-	}
-	else {
-		// Given at the system DPI before Windows 10
-		SystemParametersInfoW(SPI_GETNONCLIENTMETRICS, sizeof(metrics), &metrics, 0);
-		metrics.lfMessageFont.lfHeight = MulDiv(metrics.lfMessageFont.lfHeight, dpi, systemDpi());
-	}
+	SystemParametersInfoForDpi(SPI_GETNONCLIENTMETRICS, sizeof(metrics), &metrics, 0, dpi);
 	metrics.lfMessageFont.lfHeight = lround(metrics.lfMessageFont.lfHeight * sizeFactor);
 	metrics.lfMessageFont.lfQuality = CLEARTYPE_QUALITY;
 	return CreateFontIndirectW(&metrics.lfMessageFont);
 }
 
-// Callable while other files initialize their statics, unlike the pointers above
-bool Ui::isWindows10OrLater() {
-	static const bool result = GetProcAddress(GetModuleHandleA("user32.dll"), "SetThreadDpiAwarenessContext") != nullptr;
-	return result;
+const char* Ui::registerClass(const char* className, WNDPROC wndProc, UINT style) {
+	WNDCLASSA windowClass = {};
+	windowClass.style = style;
+	windowClass.lpfnWndProc = wndProc;
+	windowClass.hInstance = GetModuleHandle(NULL);
+	windowClass.hCursor = LoadCursor(NULL, IDC_ARROW);
+	windowClass.lpszClassName = className;
+	RegisterClassA(&windowClass); // fails harmlessly once registered
+	return className;
+}
+
+HWND Ui::createCentered(const char* className, const char* title, DWORD style, DWORD exStyle, SIZE (*clientSize)(UINT dpi)) {
+	PerMonitorDpiScope perMonitorDpi;
+	MONITORINFO monitor = { sizeof(monitor) };
+	GetMonitorInfo(MonitorFromWindow(GetForegroundWindow(), MONITOR_DEFAULTTOPRIMARY), &monitor);
+	const RECT& area = monitor.rcWork;
+	// Created on that screen first, to get its DPI
+	HWND hWnd = CreateWindowExA(exStyle, className, title, style, area.left, area.top, 1, 1, NULL, NULL, GetModuleHandle(NULL), NULL);
+	if (!hWnd) return NULL;
+	const UINT dpi = GetDpiForWindow(hWnd);
+	const SIZE client = clientSize(dpi);
+	RECT rect = { 0, 0, client.cx, client.cy };
+	AdjustWindowRectExForDpi(&rect, style, FALSE, exStyle, dpi);
+	const int width = rect.right - rect.left, height = rect.bottom - rect.top;
+	SetWindowPos(hWnd, NULL, (area.left + area.right - width) / 2, (area.top + area.bottom - height) / 2, width, height,
+		SWP_NOZORDER | SWP_NOACTIVATE);
+	return hWnd;
 }

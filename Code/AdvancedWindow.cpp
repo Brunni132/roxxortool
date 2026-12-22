@@ -141,7 +141,7 @@ static void paint(HWND hWnd) {
 		FillRect(dc, &rect, background);
 		DeleteObject(background);
 		SetBkMode(dc, TRANSPARENT);
-		const UINT dpi = Ui::getDpi(hWnd);
+		const UINT dpi = GetDpiForWindow(hWnd);
 		HFONT font = Ui::createSystemFont(dpi);
 		HGDIOBJ previousFont = SelectObject(dc, font);
 		int top = scale(PADDING, dpi);
@@ -222,12 +222,11 @@ static LRESULT CALLBACK WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM l
 	case WM_GETMINMAXINFO:
 		// Resizable horizontally only: the height is what the lines need
 		if (!IsIconic(hWnd)) {
-			RECT windowRect, clientRect;
-			GetWindowRect(hWnd, &windowRect);
-			GetClientRect(hWnd, &clientRect);
+			const UINT dpi = GetDpiForWindow(hWnd);
+			RECT rect = { 0, 0, 0, clientSize(dpi).cy };
+			AdjustWindowRectExForDpi(&rect, GetWindowLong(hWnd, GWL_STYLE), FALSE, GetWindowLong(hWnd, GWL_EXSTYLE), dpi);
 			MINMAXINFO* info = reinterpret_cast<MINMAXINFO*>(lParam);
-			info->ptMinTrackSize.y = info->ptMaxTrackSize.y =
-				clientSize(Ui::getDpi(hWnd)).cy + (windowRect.bottom - windowRect.top) - clientRect.bottom;
+			info->ptMinTrackSize.y = info->ptMaxTrackSize.y = rect.bottom - rect.top;
 		}
 		return 0;
 
@@ -259,41 +258,12 @@ void AdvancedWindow::show() {
 		return;
 	}
 
-	static bool registered = false;
-	if (!registered) {
-		WNDCLASSA windowClass = {};
-		windowClass.style = CS_HREDRAW | CS_VREDRAW; // the values are cut to the width
-		windowClass.lpfnWndProc = WndProc;
-		windowClass.hInstance = GetModuleHandle(NULL);
-		windowClass.hCursor = LoadCursor(NULL, IDC_ARROW);
-		windowClass.lpszClassName = "RoxxorTool.AdvancedWindow";
-		registered = RegisterClassA(&windowClass) != 0;
-	}
-
-	// Real pixels, so that it stays sharp on scaled screens
-	const DPI_AWARENESS_CONTEXT previousContext = Ui::beginPerMonitorDpi();
-
-	// Centered on the screen in use
-	MONITORINFO monitor = { sizeof(monitor) };
-	GetMonitorInfo(MonitorFromWindow(GetForegroundWindow(), MONITOR_DEFAULTTOPRIMARY), &monitor);
-	const RECT& area = monitor.rcWork;
-	window = CreateWindowExA(0, "RoxxorTool.AdvancedWindow", "RoxxorTool - Advanced", WS_OVERLAPPEDWINDOW & ~WS_MAXIMIZEBOX,
-		area.left, area.top, 1, 1, NULL, NULL, GetModuleHandle(NULL), NULL); // on that screen, to get its DPI
+	window = Ui::createCentered(Ui::registerClass("RoxxorTool.AdvancedWindow", WndProc, CS_HREDRAW | CS_VREDRAW), // the values are cut to the width
+		"RoxxorTool - Advanced", WS_OVERLAPPEDWINDOW & ~WS_MAXIMIZEBOX, 0, clientSize);
 	if (window) {
-		// The client area gets the wanted size: the frame is what the window has around its (empty) client area
-		RECT windowRect, clientRect;
-		GetWindowRect(window, &windowRect);
-		GetClientRect(window, &clientRect);
-		const SIZE client = clientSize(Ui::getDpi(window));
-		const int width = client.cx + (windowRect.right - windowRect.left) - clientRect.right;
-		const int height = client.cy + (windowRect.bottom - windowRect.top) - clientRect.bottom;
-		SetWindowPos(window, NULL, (area.left + area.right - width) / 2, (area.top + area.bottom - height) / 2,
-			width, height, SWP_NOZORDER | SWP_NOACTIVATE);
 		applyTheme(window);
 		SetTimer(window, REFRESH_TIMER, REFRESH_MS, NULL);
 		ShowWindow(window, SW_SHOW);
 		SetForegroundWindow(window);
 	}
-
-	Ui::endPerMonitorDpi(previousContext);
 }
