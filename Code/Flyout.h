@@ -2,18 +2,16 @@
 
 #include <uxtheme.h>
 
-// The look of the status window (acrylic, rounded corners, system theme), for other windows too.
-// Implemented in StatusWindow.cpp.
+#include "UiCommon.h"
+
+// The look of the status window (acrylic, rounded corners, system theme), for the other flyouts too.
+// Normal windows only need UiCommon.h.
 namespace Flyout {
 	void applyStyle(HWND hWnd); // Call again on WM_SETTINGCHANGE
 	void paintBackground(HPAINTBUFFER buffer, const RECT& rect);
-	// The system UI font, times scale. The flyouts use a bigger text than normal windows, like the ones of the shell.
-	constexpr double FLYOUT_TEXT_SCALE = 1.2;
-	HFONT createFont(UINT dpi, double scale = FLYOUT_TEXT_SCALE);
-	UINT getDpi(HWND hWnd);
-	// Windows created in between are per-monitor DPI aware
-	DPI_AWARENESS_CONTEXT beginPerMonitorDpi();
-	void endPerMonitorDpi(DPI_AWARENESS_CONTEXT previous);
+	// Flyouts use a bigger text than normal windows, like the ones of the shell
+	constexpr double TEXT_SIZE_FACTOR = 1.2;
+	HFONT createFont(UINT dpi); // the system font, at TEXT_SIZE_FACTOR
 	bool isDark();
 	COLORREF accentColor(); // For controls
 	// UTF-8 text that keeps the alpha channel of a buffered paint. The color is the theme's unless given

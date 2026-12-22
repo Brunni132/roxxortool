@@ -9,6 +9,8 @@
 
 #include <windowsx.h>
 
+using Ui::scale;
+
 static const struct Item {
 	const char* icon; // Segoe Fluent Icons (Windows 11) or Segoe MDL2 Assets (Windows 10), same code points
 	const char* label;
@@ -27,10 +29,6 @@ constexpr int ICON_SIZE = 24, ICON_TOP = 18, ICON_HEIGHT = 36, LABEL_MARGIN = 8;
 static HWND window;
 static int focused, pressed = -1;
 static bool showFocus;
-
-static int scale(int value, UINT dpi) {
-	return MulDiv(value, dpi, USER_DEFAULT_SCREEN_DPI);
-}
 
 static RECT buttonRect(int i, UINT dpi) {
 	const int left = scale(PADDING + i % COLUMN_COUNT * (BUTTON_WIDTH + BUTTON_GAP), dpi);
@@ -74,7 +72,7 @@ static void paint(HWND hWnd) {
 	int stride;
 	if (buffer && SUCCEEDED(GetBufferedPaintBits(buffer, &pixels, &stride))) {
 		Flyout::paintBackground(buffer, rect);
-		const UINT dpi = Flyout::getDpi(hWnd);
+		const UINT dpi = Ui::getDpi(hWnd);
 		const bool dark = Flyout::isDark();
 		HFONT font = Flyout::createFont(dpi);
 		HFONT iconFont = CreateFontW(-scale(ICON_SIZE, dpi), 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
@@ -129,7 +127,7 @@ static LRESULT CALLBACK WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM l
 		return 1;
 
 	case WM_LBUTTONDOWN:
-		pressed = buttonAt({ GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam) }, Flyout::getDpi(hWnd));
+		pressed = buttonAt({ GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam) }, Ui::getDpi(hWnd));
 		if (pressed >= 0) focused = pressed;
 		showFocus = false;
 		SetCapture(hWnd);
@@ -137,7 +135,7 @@ static LRESULT CALLBACK WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM l
 		return 0;
 
 	case WM_LBUTTONUP: {
-		const int released = buttonAt({ GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam) }, Flyout::getDpi(hWnd));
+		const int released = buttonAt({ GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam) }, Ui::getDpi(hWnd));
 		const bool clicked = pressed >= 0 && released == pressed;
 		ReleaseCapture();
 		if (clicked) run(released);
@@ -205,7 +203,7 @@ void QuickMenuWindow::show() {
 	}
 
 	// Real pixels, so that it stays sharp on scaled screens
-	const DPI_AWARENESS_CONTEXT previousContext = Flyout::beginPerMonitorDpi();
+	const DPI_AWARENESS_CONTEXT previousContext = Ui::beginPerMonitorDpi();
 
 	// Centered on the screen in use
 	MONITORINFO monitor = { sizeof(monitor) };
@@ -217,7 +215,7 @@ void QuickMenuWindow::show() {
 		// Opened with the keyboard, so the focus shows right away
 		focused = 0;
 		showFocus = true;
-		const SIZE size = windowSize(Flyout::getDpi(window));
+		const SIZE size = windowSize(Ui::getDpi(window));
 		SetWindowPos(window, NULL, (area.left + area.right - size.cx) / 2, (area.top + area.bottom - size.cy) / 2,
 			size.cx, size.cy, SWP_NOZORDER | SWP_NOACTIVATE);
 		Flyout::applyStyle(window);
@@ -225,5 +223,5 @@ void QuickMenuWindow::show() {
 		SetForegroundWindow(window);
 	}
 
-	Flyout::endPerMonitorDpi(previousContext);
+	Ui::endPerMonitorDpi(previousContext);
 }

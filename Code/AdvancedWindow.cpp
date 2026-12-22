@@ -1,6 +1,6 @@
 #include "Precompiled.h"
 #include "AdvancedWindow.h"
-#include "Flyout.h"
+#include "UiCommon.h"
 #include "ForegroundWindow.h"
 #include "KbdHook.h"
 #include "Shortcut.h"
@@ -15,6 +15,8 @@ static const char* REPOSITORY_URL = "https://github.com/Brunni132/roxxortool";
 constexpr int PADDING = 16, LINE_HEIGHT = 20, LABEL_WIDTH = 150, CLIENT_WIDTH = 520;
 constexpr UINT REFRESH_TIMER = 1, REFRESH_MS = 200; // the debugging info is live
 
+using Ui::scale;
+
 static HWND window;
 static RECT linkRect; // where the repository link was drawn
 static bool dark;
@@ -24,10 +26,6 @@ struct Line {
 	std::string label, value;
 	bool isLink = false;
 };
-
-static int scale(int value, UINT dpi) {
-	return MulDiv(value, dpi, USER_DEFAULT_SCREEN_DPI);
-}
 
 static std::string toUtf8(const WCHAR* text) {
 	char result[512];
@@ -143,8 +141,8 @@ static void paint(HWND hWnd) {
 		FillRect(dc, &rect, background);
 		DeleteObject(background);
 		SetBkMode(dc, TRANSPARENT);
-		const UINT dpi = Flyout::getDpi(hWnd);
-		HFONT font = Flyout::createFont(dpi, 1); // a normal window: the system size as is
+		const UINT dpi = Ui::getDpi(hWnd);
+		HFONT font = Ui::createSystemFont(dpi);
 		HGDIOBJ previousFont = SelectObject(dc, font);
 		int top = scale(PADDING, dpi);
 		for (const Line& line : lines()) {
@@ -229,7 +227,7 @@ static LRESULT CALLBACK WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM l
 			GetClientRect(hWnd, &clientRect);
 			MINMAXINFO* info = reinterpret_cast<MINMAXINFO*>(lParam);
 			info->ptMinTrackSize.y = info->ptMaxTrackSize.y =
-				clientSize(Flyout::getDpi(hWnd)).cy + (windowRect.bottom - windowRect.top) - clientRect.bottom;
+				clientSize(Ui::getDpi(hWnd)).cy + (windowRect.bottom - windowRect.top) - clientRect.bottom;
 		}
 		return 0;
 
@@ -273,7 +271,7 @@ void AdvancedWindow::show() {
 	}
 
 	// Real pixels, so that it stays sharp on scaled screens
-	const DPI_AWARENESS_CONTEXT previousContext = Flyout::beginPerMonitorDpi();
+	const DPI_AWARENESS_CONTEXT previousContext = Ui::beginPerMonitorDpi();
 
 	// Centered on the screen in use
 	MONITORINFO monitor = { sizeof(monitor) };
@@ -286,7 +284,7 @@ void AdvancedWindow::show() {
 		RECT windowRect, clientRect;
 		GetWindowRect(window, &windowRect);
 		GetClientRect(window, &clientRect);
-		const SIZE client = clientSize(Flyout::getDpi(window));
+		const SIZE client = clientSize(Ui::getDpi(window));
 		const int width = client.cx + (windowRect.right - windowRect.left) - clientRect.right;
 		const int height = client.cy + (windowRect.bottom - windowRect.top) - clientRect.bottom;
 		SetWindowPos(window, NULL, (area.left + area.right - width) / 2, (area.top + area.bottom - height) / 2,
@@ -297,5 +295,5 @@ void AdvancedWindow::show() {
 		SetForegroundWindow(window);
 	}
 
-	Flyout::endPerMonitorDpi(previousContext);
+	Ui::endPerMonitorDpi(previousContext);
 }

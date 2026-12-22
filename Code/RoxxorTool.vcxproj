@@ -306,6 +306,8 @@
     <ClCompile Include="ColorEffectsWindow.cpp" />
     <ClCompile Include="QuickMenuWindow.cpp" />
     <ClCompile Include="AdvancedWindow.cpp" />
+    <ClCompile Include="UiCommon.cpp" />
+    <ClCompile Include="Flyout.cpp" />
     <ClCompile Include="Desktop.cpp" />
     <ClCompile Include="ForegroundWindow.cpp" />
     <ClCompile Include="WindowsExplorer.cpp" />
@@ -334,6 +336,7 @@
     <ClInclude Include="AdvancedWindow.h" />
     <ClInclude Include="Desktop.h" />
     <ClInclude Include="Flyout.h" />
+    <ClInclude Include="UiCommon.h" />
     <ClInclude Include="ForegroundWindow.h" />
     <ClInclude Include="WindowsExplorer.h" />
     <ClInclude Include="WMI.h" />

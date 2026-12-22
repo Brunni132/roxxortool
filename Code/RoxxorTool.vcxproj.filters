@@ -51,6 +51,12 @@
     <ClCompile Include="AdvancedWindow.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="UiCommon.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="Flyout.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="Desktop.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -123,6 +129,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="Flyout.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="UiCommon.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="Desktop.h">

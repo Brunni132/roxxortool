@@ -170,7 +170,7 @@ struct Layout {
 };
 
 static Layout layoutOf(HWND hWnd) {
-	return { Flyout::getDpi(hWnd) };
+	return { Ui::getDpi(hWnd) };
 }
 
 static const char* const names[SETTING_COUNT] = { "Black level", "Addition", "Multiplication", "Saturation", "Temperature" };
@@ -425,7 +425,7 @@ void ColorEffectsWindow::showWindow() {
 	}
 
 	// Real pixels, so that it stays sharp on scaled screens
-	const DPI_AWARENESS_CONTEXT previousContext = Flyout::beginPerMonitorDpi();
+	const DPI_AWARENESS_CONTEXT previousContext = Ui::beginPerMonitorDpi();
 
 	// Centered on the screen in use
 	MONITORINFO monitor = { sizeof(monitor) };
@@ -442,5 +442,5 @@ void ColorEffectsWindow::showWindow() {
 		SetForegroundWindow(window);
 	}
 
-	Flyout::endPerMonitorDpi(previousContext);
+	Ui::endPerMonitorDpi(previousContext);
 }
