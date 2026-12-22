@@ -101,12 +101,12 @@ static void apply() {
 // A flyout, like the status window. Sizes are in pixels at 100% scaling
 // Each row: name | slider | value. The window width follows from the columns. The track is inset by THUMB_RADIUS
 // in its column, so the visible gap between the text and the track is COLUMN_GAP + THUMB_RADIUS
-constexpr int PADDING = 20, ROW_HEIGHT = 36, NAME_WIDTH = 90, SLIDER_WIDTH = 314, VALUE_WIDTH = 48, COLUMN_GAP = 4;
+constexpr int PADDING = 20, ROW_HEIGHT = 34, NAME_WIDTH = 90, SLIDER_WIDTH = 280, VALUE_WIDTH = 50, COLUMN_GAP = 4;
 constexpr int WIDTH = PADDING + NAME_WIDTH + COLUMN_GAP + SLIDER_WIDTH + COLUMN_GAP + VALUE_WIDTH + PADDING;
-constexpr int BUTTON_GAP = 8, BUTTON_WIDTH = 96, BUTTON_HEIGHT = 30, BUTTON_RADIUS = 4;
-constexpr int CHECKBOX_SIZE = 20, CHECKBOX_RADIUS = 4, CHECKBOX_GAP = 8, CHECK_SIZE = 12;
-constexpr int CHECKBOX_WIDTH = 155; // the box and its label, which is what can be clicked and gets the focus ring
-constexpr int THUMB_RADIUS = 10, THUMB_DOT_RADIUS = 5, THUMB_DOT_DRAGGED_RADIUS = 7, TRACK_THICKNESS = 4;
+constexpr int BUTTON_GAP = 14, BUTTON_WIDTH = 84, BUTTON_HEIGHT = 26, BUTTON_RADIUS = 4;
+constexpr int CHECKBOX_SIZE = 18, CHECKBOX_RADIUS = 4, CHECKBOX_GAP = 6, CHECK_SIZE = 11;
+constexpr int CHECKBOX_WIDTH = 150; // the box and its label, which is what can be clicked and gets the focus ring
+constexpr int THUMB_RADIUS = 9, THUMB_DOT_RADIUS = 4, THUMB_DOT_DRAGGED_RADIUS = 6, TRACK_THICKNESS = 4;
 constexpr int PAGE_STEP = 5; // a click beside the thumb, PgUp/PgDn or Left/Right (without Shift): 0.05, or 500 K
 
 static HWND window;
