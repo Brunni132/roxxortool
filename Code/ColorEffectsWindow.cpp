@@ -101,7 +101,7 @@ static void apply() {
 // A flyout, like the status window. Sizes are in pixels at 100% scaling
 // Each row: name | slider | value. The window width follows from the columns. The track is inset by THUMB_RADIUS
 // in its column, so the visible gap between the text and the track is COLUMN_GAP + THUMB_RADIUS
-constexpr int PADDING = 20, ROW_HEIGHT = 34, NAME_WIDTH = 90, SLIDER_WIDTH = 280, VALUE_WIDTH = 50, COLUMN_GAP = 4;
+constexpr int PADDING = 20, ROW_HEIGHT = 36, NAME_WIDTH = 100, SLIDER_WIDTH = 280, VALUE_WIDTH = 60, COLUMN_GAP = 4;
 constexpr int WIDTH = PADDING + NAME_WIDTH + COLUMN_GAP + SLIDER_WIDTH + COLUMN_GAP + VALUE_WIDTH + PADDING;
 constexpr int BUTTON_GAP = 14, BUTTON_WIDTH = 84, BUTTON_HEIGHT = 26, BUTTON_RADIUS = 4;
 constexpr int CHECKBOX_SIZE = 18, CHECKBOX_RADIUS = 4, CHECKBOX_GAP = 6, CHECK_SIZE = 11;
