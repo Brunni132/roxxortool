@@ -7,7 +7,9 @@
 namespace Flyout {
 	void applyStyle(HWND hWnd); // Call again on WM_SETTINGCHANGE
 	void paintBackground(HPAINTBUFFER buffer, const RECT& rect);
-	HFONT createFont(UINT dpi, int size = 14); // size in pixels at 100% scale
+	// The system UI font, times scale. The flyouts use a bigger text than normal windows, like the ones of the shell.
+	constexpr double FLYOUT_TEXT_SCALE = 1.2;
+	HFONT createFont(UINT dpi, double scale = FLYOUT_TEXT_SCALE);
 	UINT getDpi(HWND hWnd);
 	// Windows created in between are per-monitor DPI aware
 	DPI_AWARENESS_CONTEXT beginPerMonitorDpi();

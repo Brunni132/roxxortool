@@ -144,7 +144,7 @@ static void paint(HWND hWnd) {
 		DeleteObject(background);
 		SetBkMode(dc, TRANSPARENT);
 		const UINT dpi = Flyout::getDpi(hWnd);
-		HFONT font = Flyout::createFont(dpi, 13);
+		HFONT font = Flyout::createFont(dpi, 1); // a normal window: the system size as is
 		HGDIOBJ previousFont = SelectObject(dc, font);
 		int top = scale(PADDING, dpi);
 		for (const Line& line : lines()) {

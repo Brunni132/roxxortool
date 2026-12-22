@@ -38,6 +38,8 @@ static const auto pGetDpiForWindow = reinterpret_cast<UINT(WINAPI*)(HWND)>(
 	GetProcAddress(GetModuleHandleA("user32.dll"), "GetDpiForWindow"));
 static const auto pSetThreadDpiAwarenessContext = reinterpret_cast<DPI_AWARENESS_CONTEXT(WINAPI*)(DPI_AWARENESS_CONTEXT)>(
 	GetProcAddress(GetModuleHandleA("user32.dll"), "SetThreadDpiAwarenessContext"));
+static const auto pSystemParametersInfoForDpi = reinterpret_cast<BOOL(WINAPI*)(UINT, UINT, PVOID, UINT, UINT)>(
+	GetProcAddress(GetModuleHandleA("user32.dll"), "SystemParametersInfoForDpi"));
 // Before Windows 10 there's no acrylic, so the window is plain and opaque
 static const bool isWindows10OrLater = pSetThreadDpiAwarenessContext != nullptr;
 
@@ -447,10 +449,23 @@ void Flyout::paintBackground(HPAINTBUFFER buffer, const RECT& rect) {
 	::paintBackground(buffer, rect);
 }
 
-HFONT Flyout::createFont(UINT dpi, int size) {
-	return CreateFontW(-MulDiv(size, dpi, USER_DEFAULT_SCREEN_DPI), 0, 0, 0, FW_NORMAL,
-		FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY,
-		DEFAULT_PITCH, isWindows11 ? L"Segoe UI Variable Text" : L"Segoe UI");
+// The system's UI font (the one of message boxes), at the window's DPI. It follows the text size accessibility setting.
+HFONT Flyout::createFont(UINT dpi, double scale) {
+	NONCLIENTMETRICSW metrics = { sizeof(metrics) };
+	if (pSystemParametersInfoForDpi) {
+		pSystemParametersInfoForDpi(SPI_GETNONCLIENTMETRICS, sizeof(metrics), &metrics, 0, dpi);
+	}
+	else {
+		// Given at the system DPI before Windows 10
+		SystemParametersInfoW(SPI_GETNONCLIENTMETRICS, sizeof(metrics), &metrics, 0);
+		HDC screen = GetDC(NULL);
+		const int systemDpi = GetDeviceCaps(screen, LOGPIXELSY);
+		ReleaseDC(NULL, screen);
+		metrics.lfMessageFont.lfHeight = MulDiv(metrics.lfMessageFont.lfHeight, dpi, systemDpi);
+	}
+	metrics.lfMessageFont.lfHeight = lround(metrics.lfMessageFont.lfHeight * scale);
+	metrics.lfMessageFont.lfQuality = CLEARTYPE_QUALITY;
+	return CreateFontIndirectW(&metrics.lfMessageFont);
 }
 
 UINT Flyout::getDpi(HWND hWnd) {
