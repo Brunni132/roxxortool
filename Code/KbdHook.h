@@ -69,6 +69,8 @@ constexpr DWORD TAP_MAX_DURATION_MS = 300;
 
 namespace KbdHook {
 	const ModifierState& modifiers();
+	// Sends a release for every modifier considered down (a reset, for when the focus moves while they're held)
+	void releaseModifiers();
 
 	void start();
 	void refresh();

@@ -21,19 +21,28 @@ static void cancelAltTab() {
 	}, 20);
 }
 
+static void sendCtrlAltTab() {
+	// A Ctrl or Alt already held is left as is: releasing it would make Windows think it's up while it's still held
+	const bool needsCtrl = !KbdHook::modifiers().ctrl(), needsAlt = !KbdHook::modifiers().alt();
+	if (needsCtrl) kbddown(VK_LCONTROL);
+	if (needsAlt) kbddown(VK_LMENU);
+	kbdpress(VK_TAB);
+	if (needsAlt) kbdup(VK_LMENU);
+	if (needsCtrl) kbdup(VK_LCONTROL);
+}
+
 static void showStickyAltTab() {
-	// Held longer than a tap: cancel the Alt+Tab and send a normal forward click instead
+	// Held longer than a tap: cancel the Alt+Tab and send a normal forward click instead. Armed now, so that a release
+	// coming before the Ctrl+Alt+Tab is sent still cancels it.
 	TaskManager::RunNamedLaterOnSameThread(TASKID_TASK_SWITCH, cancelAltTab, TAP_MAX_DURATION_MS);
-	TaskManager::RunLaterOnSameThread([] {
-		MySendInput({
-			{ .type = INPUT_KEYBOARD, .ki = { .wVk = VK_LCONTROL } },
-			{ .type = INPUT_KEYBOARD, .ki = { .wVk = VK_LMENU } },
-			{ .type = INPUT_KEYBOARD, .ki = { .wVk = VK_TAB } },
-			{ .type = INPUT_KEYBOARD, .ki = { .wVk = VK_TAB, .dwFlags = KEYEVENTF_KEYUP } },
-			{ .type = INPUT_KEYBOARD, .ki = { .wVk = VK_LCONTROL, .dwFlags = KEYEVENTF_KEYUP } },
-			{ .type = INPUT_KEYBOARD, .ki = { .wVk = VK_LMENU, .dwFlags = KEYEVENTF_KEYUP } }
-			});
-	});
+	if (ForegroundWindow::isRemoteDesktop()) {
+		// The remote desktop client would catch Ctrl+Alt+Tab: the quick settings menu takes the focus first, and sends it
+		// once it has released the modifiers still held
+		TaskManager::RunLaterOnSameThread([] { QuickMenuWindow::show(sendCtrlAltTab); });
+	}
+	else {
+		TaskManager::RunLaterOnSameThread(sendCtrlAltTab);
+	}
 }
 
 LRESULT CALLBACK LowLevelMouseProc_AltTab(int nCode, WPARAM wParam, LPARAM lParam) {
@@ -55,16 +64,7 @@ LRESULT CALLBACK LowLevelMouseProc_AltTab(int nCode, WPARAM wParam, LPARAM lPara
 					return 1;
 				}
 
-				if (ForegroundWindow::isRemoteDesktop()) {
-					// The quick settings menu takes the focus from the remote desktop client, which would catch Ctrl+Alt+Tab
-					TaskManager::RunLaterOnSameThread([] {
-						QuickMenuWindow::show();
-						showStickyAltTab();
-					});
-				}
-				else {
-					showStickyAltTab();
-				}
+				showStickyAltTab();
 				return 1;
 			}
 			else if (isGoingUp) {

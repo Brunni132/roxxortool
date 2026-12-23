@@ -5,6 +5,7 @@
 #include "Config.h"
 #include "Desktop.h"
 #include "Flyout.h"
+#include "KbdHook.h"
 #include "Main.h"
 
 #include <windowsx.h>
@@ -123,7 +124,7 @@ static LRESULT CALLBACK WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM l
 	return Flyout::defWindowProc(hWnd, message, wParam, lParam);
 }
 
-void QuickMenuWindow::show() {
+void QuickMenuWindow::show(function<void()> afterReleasingModifiers) {
 	if (window) {
 		DestroyWindow(window); // a second press closes it
 		return;
@@ -133,4 +134,11 @@ void QuickMenuWindow::show() {
 	focused = 0;
 	showFocus = true;
 	window = Flyout::create("RoxxorTool.QuickMenuWindow", "RoxxorTool", WndProc, windowSize);
+
+	// The menu takes the focus while the modifiers of the shortcut (or any held with the mouse button) may still be down:
+	// they are released, even if the menu was closed in the meantime
+	TaskManager::RunLaterOnSameThread([afterReleasingModifiers] {
+		KbdHook::releaseModifiers();
+		if (afterReleasingModifiers) afterReleasingModifiers();
+	}, 10);
 }

@@ -21,6 +21,14 @@ static DWORD preventNativeKeys = false;
 static ModifierState pressed;
 const ModifierState& KbdHook::modifiers() { return pressed; }
 
+void KbdHook::releaseModifiers() {
+	// Win first: released alone, it could open the Start menu
+	for (BYTE vkCode : ModifierState::keys)
+		if ((vkCode == VK_LWIN || vkCode == VK_RWIN) && pressed.isDown(vkCode)) kbdup(vkCode);
+	for (BYTE vkCode : ModifierState::keys)
+		if (vkCode != VK_LWIN && vkCode != VK_RWIN && pressed.isDown(vkCode)) kbdup(vkCode);
+}
+
 enum Location { START, CURRENT, END };
 
 bool shouldIgnoreWindow(HWND hWnd) {
@@ -206,13 +214,8 @@ static LRESULT processKey(int nCode, WPARAM wParam, LPARAM lParam) {
 		const WindowAttributes window(GetForegroundWindow());
 		printf("Current wnd class: %s, title: %s%s\n", window.getClassName(), window.getTitle(), ForegroundWindow::isRemoteDesktop() ? " (Remote Desktop)" : "");
 #endif
-		// A reset: the modifiers considered down are released, Win first (released alone, it could open the Start menu)
-		for (BYTE vkCode : ModifierState::keys)
-			if ((vkCode == VK_LWIN || vkCode == VK_RWIN) && pressed.isDown(vkCode)) kbdup(vkCode);
-		for (BYTE vkCode : ModifierState::keys)
-			if (vkCode != VK_LWIN && vkCode != VK_RWIN && pressed.isDown(vkCode)) kbdup(vkCode);
-
-		TaskManager::RunLaterOnSameThread(QuickMenuWindow::show);
+		// The menu releases the shortcut's modifiers itself once it has appeared
+		TaskManager::RunLaterOnSameThread([] { QuickMenuWindow::show(); });
 		return 1;
 	}
 
