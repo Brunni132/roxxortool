@@ -118,7 +118,7 @@ static LRESULT processKey(int nCode, WPARAM wParam, LPARAM lParam) {
 	// and what can't be read (Caps, our translations) is forgotten. No key we eat can be held through such a gap, as a
 	// held key auto-repeats (after at most 1s, Windows' longest repeat delay): keyboardResetDelay must be longer.
 	static DWORD lastKeyTime = 0;
-	const bool afterGap = kbd->time - lastKeyTime > DWORD(config.keyboardResetDelay * 1000);
+	const bool afterGap = kbd->time - lastKeyTime > DWORD(config.keyboardResetDelay);
 	lastKeyTime = kbd->time;
 	if (afterGap) {
 		pressed.resync(true);

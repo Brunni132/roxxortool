@@ -18,7 +18,7 @@ static const struct Item {
 	{ "", "Edit configuration" },
 	{ "", "Toggle system theme" },
 	{ "", "Screen colors" },
-	{ "", "Advanced options" },
+	{ "", "About & advanced…" },
 };
 constexpr int ITEM_COUNT = numberof(items), COLUMN_COUNT = 2, ROW_COUNT = (ITEM_COUNT + COLUMN_COUNT - 1) / COLUMN_COUNT;
 
