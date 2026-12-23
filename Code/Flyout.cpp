@@ -9,7 +9,6 @@
 #pragma comment(lib, "dwmapi.lib")
 #pragma comment(lib, "uxtheme.lib")
 
-constexpr BYTE LIGHT_TINT_OPACITY = 128; // white over the Windows 11 backdrop in light mode
 constexpr BYTE COLOR_TINT_OPACITY = 180; // accent color over the Windows 11 backdrop
 constexpr BYTE WIN10_TINT_OPACITY = 204; // Windows 10 gives an untinted blur, so it needs more
 
@@ -96,16 +95,13 @@ void Flyout::applyStyle(HWND hWnd) {
 }
 
 static void paintBackground(HPAINTBUFFER buffer, RGBQUAD* pixels, int stride, const RECT& rect) {
-	// Windows 11's own light backdrop is rather gray, so whiten it
-	const bool lightTint = isWindows11 && !darkTheme;
-	if (isWindows11 && (useAccentColor || lightTint)) {
+	if (isWindows11 && useAccentColor) {
 		// Let some of the backdrop show through the color
-		const COLORREF tint = lightTint ? RGB(255, 255, 255) : taskbarAccentColor;
-		const BYTE alpha = lightTint ? LIGHT_TINT_OPACITY : COLOR_TINT_OPACITY;
+		constexpr BYTE alpha = COLOR_TINT_OPACITY;
 		const RGBQUAD premultiplied = {
-			BYTE(GetBValue(tint) * alpha / 255),
-			BYTE(GetGValue(tint) * alpha / 255),
-			BYTE(GetRValue(tint) * alpha / 255),
+			BYTE(GetBValue(taskbarAccentColor) * alpha / 255),
+			BYTE(GetGValue(taskbarAccentColor) * alpha / 255),
+			BYTE(GetRValue(taskbarAccentColor) * alpha / 255),
 			alpha
 		};
 		for (int y = 0; y < rect.bottom; y++)
@@ -219,7 +215,7 @@ void Flyout::Painter::icon(const char* glyph, RECT rect, int size, COLORREF colo
 
 void Flyout::Painter::button(const RECT& r, double radius, bool pressed, bool enabled) {
 	const bool dimmed = pressed || !enabled;
-	fill(r, radius, RGB(255, 255, 255), dark ? (dimmed ? 15 : 30) : (dimmed ? 120 : 200));
+	fill(r, radius, RGB(255, 255, 255), dark ? (dimmed ? 15 : 30) : (dimmed ? 60 : 120));
 }
 
 void Flyout::Painter::focusRing(const RECT& around, double radius) {
