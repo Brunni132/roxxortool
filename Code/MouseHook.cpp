@@ -5,7 +5,6 @@
 #include "Utilities.h"
 #include "Desktop.h"
 #include "ForegroundWindow.h"
-#include "QuickMenuWindow.h"
 #include <CommCtrl.h>
 
 static HHOOK hHook;
@@ -36,9 +35,15 @@ static void showStickyAltTab() {
 	// coming before the Ctrl+Alt+Tab is sent still cancels it.
 	TaskManager::RunNamedLaterOnSameThread(TASKID_TASK_SWITCH, cancelAltTab, TAP_MAX_DURATION_MS);
 	if (ForegroundWindow::isRemoteDesktop()) {
-		// The remote desktop client would catch Ctrl+Alt+Tab: the quick settings menu takes the focus first, and sends it
-		// once it has released the modifiers still held
-		TaskManager::RunLaterOnSameThread([] { QuickMenuWindow::show(sendCtrlAltTab); });
+		// The remote desktop client would catch Ctrl+Alt+Tab: the taskbar takes the focus first. The modifiers still held
+		// are released 10 ms later (their state went to the client), then Ctrl+Alt+Tab is sent.
+		TaskManager::RunLaterOnSameThread([] {
+			SetForegroundWindow(FindWindow("Shell_TrayWnd", NULL));
+			TaskManager::RunLaterOnSameThread([] {
+				KbdHook::releaseModifiers();
+				sendCtrlAltTab();
+			}, 10);
+		});
 	}
 	else {
 		TaskManager::RunLaterOnSameThread(sendCtrlAltTab);

@@ -210,12 +210,9 @@ static LRESULT processKey(int nCode, WPARAM wParam, LPARAM lParam) {
 	// Quick settings menu. Before the remote desktop check: it works over any app, and as it takes the focus, the shortcuts a
 	// remote desktop client would catch work again
 	if (shortcutPressed(config.settingsMenuWith)) {
-#ifdef _DEBUG
-		const WindowAttributes window(GetForegroundWindow());
-		printf("Current wnd class: %s, title: %s%s\n", window.getClassName(), window.getTitle(), ForegroundWindow::isRemoteDesktop() ? " (Remote Desktop)" : "");
-#endif
-		// The menu releases the shortcut's modifiers itself once it has appeared
-		TaskManager::RunLaterOnSameThread([] { QuickMenuWindow::show(); });
+		// The menu takes the focus while the shortcut's modifiers are still down: they are released once it has appeared
+		TaskManager::RunLaterOnSameThread(QuickMenuWindow::show);
+		TaskManager::RunLaterOnSameThread(KbdHook::releaseModifiers, 10);
 		return 1;
 	}
 
