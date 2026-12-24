@@ -12,14 +12,19 @@
 static const char* REPOSITORY_URL = "https://github.com/Brunni132/roxxortool";
 
 // Sizes are in pixels at 100% scaling
-constexpr int PADDING = 16, LINE_HEIGHT = 20, LABEL_WIDTH = 150, CLIENT_WIDTH = 520;
+constexpr int PADDING = 16, LINE_HEIGHT = 20, LABEL_WIDTH = 130, CLIENT_WIDTH = 520;
 constexpr UINT REFRESH_TIMER = 1, REFRESH_MS = 200; // the debugging info is live
+constexpr BYTE PINNED_OPACITY = 224;
+static const char* PIN_TEXT = "Pin";
 
 using Ui::scale;
 
 static HWND window;
 static RECT linkRect; // where the repository link was drawn
+static RECT pinButtonRect; // where the pin button was drawn, empty once pinned
 static bool dark;
+// Keyboard focus on the pin button, as in the quick menu: Tab shows it, Enter or Space pins, a click hides it
+static bool showFocus;
 
 // An empty line is a blank line
 struct Line {
@@ -105,16 +110,16 @@ static std::string foregroundWindow() {
 
 static std::vector<Line> lines() {
 	return {
-		{ "RoxxorTool", buildText() },
-		{ "Source code", REPOSITORY_URL, true },
-		{ "" },
 		// Remote desktop is the state the shortcuts go by, which skips some windows (e.g. the Alt+Tab switcher): it can
 		// differ from the foreground window
-		{ "Status", format("Elevated: %s | In remote desktop app: %s", isElevated() ? "yes" : "no",
+		{ "Status", format("Elevated: %s  ·  In remote desktop app: %s", isElevated() ? "yes" : "no",
 			ForegroundWindow::isRemoteDesktop() ? "yes" : "no") },
 		{ "Modifiers held", modifiers() },
 		{ "Last pressed key", lastKey() },
 		{ "Foreground window", foregroundWindow() },
+		{ "" },
+		{ "RoxxorTool", buildText() },
+		{ "Source code", REPOSITORY_URL, true },
 	};
 }
 
@@ -150,10 +155,31 @@ static void paint(HWND hWnd) {
 		HGDIOBJ previousFont = SelectObject(dc, font);
 		int top = scale(PADDING, dpi);
 		const int left = scale(PADDING, dpi), right = rect.right - scale(PADDING, dpi);
+
+		// The pin button, at the right of the first line. It goes away once pinned (the window is then layered).
+		pinButtonRect = {};
+		if (!(GetWindowLong(hWnd, GWL_EXSTYLE) & WS_EX_LAYERED)) {
+			SIZE size = {};
+			GetTextExtentPoint32A(dc, PIN_TEXT, int(strlen(PIN_TEXT)), &size);
+			pinButtonRect = { right - size.cx - scale(16, dpi), top - scale(2, dpi), right, top + scale(LINE_HEIGHT + 2, dpi) };
+			HBRUSH fill = CreateSolidBrush(dark ? RGB(45, 45, 45) : RGB(251, 251, 251));
+			HPEN border = CreatePen(PS_SOLID, 1, dark ? RGB(64, 64, 64) : RGB(222, 222, 222));
+			HGDIOBJ previousBrush = SelectObject(dc, fill), previousPen = SelectObject(dc, border);
+			RoundRect(dc, pinButtonRect.left, pinButtonRect.top, pinButtonRect.right, pinButtonRect.bottom, scale(8, dpi), scale(8, dpi));
+			SelectObject(dc, previousBrush);
+			SelectObject(dc, previousPen);
+			DeleteObject(fill);
+			DeleteObject(border);
+			SetTextColor(dc, textColor);
+			DrawTextA(dc, PIN_TEXT, -1, &pinButtonRect, DT_SINGLELINE | DT_VCENTER | DT_CENTER | DT_NOPREFIX);
+		}
+
 		for (const Line& line : lines()) {
 			const int bottom = top + scale(LINE_HEIGHT, dpi);
 			const RECT label = { left, top, left + scale(LABEL_WIDTH, dpi), bottom };
-			const RECT value = { label.right, top, right, bottom };
+			// The first line makes room for the pin button
+			const bool besideButton = pinButtonRect.right && top == scale(PADDING, dpi);
+			const RECT value = { label.right, top, besideButton ? pinButtonRect.left - scale(8, dpi) : right, bottom };
 			drawText(dc, line.label, label, dimmedColor);
 			drawText(dc, line.value, value, line.isLink ? accentColor : textColor);
 			if (line.isLink) {
@@ -162,6 +188,16 @@ static void paint(HWND hWnd) {
 				linkRect = { value.left, top, value.left + size.cx, bottom };
 			}
 			top = bottom;
+		}
+		if (showFocus && pinButtonRect.right) {
+			RECT ring = pinButtonRect;
+			InflateRect(&ring, scale(3, dpi), scale(3, dpi));
+			HPEN pen = CreatePen(PS_INSIDEFRAME, scale(2, dpi), textColor);
+			HGDIOBJ previousBrush = SelectObject(dc, GetStockObject(NULL_BRUSH)), previousPen = SelectObject(dc, pen);
+			RoundRect(dc, ring.left, ring.top, ring.right, ring.bottom, scale(12, dpi), scale(12, dpi));
+			SelectObject(dc, previousBrush);
+			SelectObject(dc, previousPen);
+			DeleteObject(pen);
 		}
 		SelectObject(dc, previousFont);
 		DeleteObject(font);
@@ -180,11 +216,20 @@ static void applyTheme(HWND hWnd) {
 	DwmSetWindowAttribute(hWnd, DWMWA_USE_IMMERSIVE_DARK_MODE, &useDarkMode, sizeof(useDarkMode));
 }
 
-static bool isOverLink(HWND hWnd) {
+static bool isOver(HWND hWnd, const RECT& rect) {
 	POINT point;
 	GetCursorPos(&point);
 	ScreenToClient(hWnd, &point);
-	return PtInRect(&linkRect, point) != FALSE;
+	return PtInRect(&rect, point) != FALSE;
+}
+
+// Always on top and partly transparent, until the window is closed
+static void pin(HWND hWnd) {
+	SetWindowLong(hWnd, GWL_EXSTYLE, GetWindowLong(hWnd, GWL_EXSTYLE) | WS_EX_LAYERED);
+	SetLayeredWindowAttributes(hWnd, 0, PINNED_OPACITY, LWA_ALPHA);
+	SetWindowPos(hWnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+	showFocus = false; // the button is gone
+	InvalidateRect(hWnd, NULL, FALSE);
 }
 
 static LRESULT CALLBACK WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam) {
@@ -201,32 +246,29 @@ static LRESULT CALLBACK WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM l
 		return 0;
 
 	case WM_SETCURSOR:
-		if (LOWORD(lParam) == HTCLIENT && isOverLink(hWnd)) {
+		if (LOWORD(lParam) == HTCLIENT && isOver(hWnd, linkRect)) {
 			SetCursor(LoadCursor(NULL, IDC_HAND));
 			return TRUE;
 		}
 		break;
 
 	case WM_LBUTTONUP:
-		if (isOverLink(hWnd)) {
+		showFocus = false;
+		if (isOver(hWnd, pinButtonRect)) pin(hWnd);
+		else if (isOver(hWnd, linkRect)) {
 			// ShellExecute can be slow
 			TaskManager::RunLater([] { ShellExecuteA(NULL, "open", REPOSITORY_URL, NULL, NULL, SW_SHOWNORMAL); });
 		}
+		InvalidateRect(hWnd, NULL, FALSE);
 		return 0;
 
 	case WM_KEYDOWN:
 		if (wParam == VK_ESCAPE) DestroyWindow(hWnd);
-		return 0;
-
-	case WM_GETMINMAXINFO:
-		// Resizable horizontally only: the height is what the lines need
-		if (!IsIconic(hWnd)) {
-			const UINT dpi = GetDpiForWindow(hWnd);
-			RECT rect = { 0, 0, 0, clientSize(dpi).cy };
-			AdjustWindowRectExForDpi(&rect, GetWindowLong(hWnd, GWL_STYLE), FALSE, GetWindowLong(hWnd, GWL_EXSTYLE), dpi);
-			MINMAXINFO* info = reinterpret_cast<MINMAXINFO*>(lParam);
-			info->ptMinTrackSize.y = info->ptMaxTrackSize.y = rect.bottom - rect.top;
+		else if (wParam == VK_TAB && pinButtonRect.right) {
+			showFocus = true;
+			InvalidateRect(hWnd, NULL, FALSE);
 		}
+		else if ((wParam == VK_RETURN || wParam == VK_SPACE) && showFocus) pin(hWnd);
 		return 0;
 
 	case WM_DPICHANGED: {
@@ -257,6 +299,7 @@ void AdvancedWindow::show() {
 		return;
 	}
 
+	showFocus = false; // until Tab is pressed
 	window = Ui::createCentered(Ui::registerClass("RoxxorTool.AdvancedWindow", WndProc, CS_HREDRAW | CS_VREDRAW), // the values are cut to the width
 		"RoxxorTool - Advanced", WS_OVERLAPPEDWINDOW & ~WS_MAXIMIZEBOX, 0, clientSize);
 	if (window) {
