@@ -21,7 +21,7 @@ static HWND window;
 static RECT linkRect; // where the repository link was drawn
 static bool dark;
 
-// A line without a value is a section title, and an empty one a blank line
+// An empty line is a blank line
 struct Line {
 	std::string label, value;
 	bool isLink = false;
@@ -68,8 +68,7 @@ static bool isElevated() {
 	return elevation.TokenIsElevated != 0;
 }
 
-// The modifiers held as Windows sees them, or as RoxxorTool's keyboard hook sees them (what the shortcuts use). They differ
-// when a key is stuck on one side, or for a key we eat (e.g. Caps used as a modifier).
+// The modifiers held as Windows sees them, or as RoxxorTool's keyboard hook sees them (what the shortcuts use)
 static std::string modifiersHeld(bool asWindowsSeesThem) {
 	static const char* names[] = { "LCtrl", "RCtrl", "LWin", "RWin", "LShift", "RShift", "LAlt", "RAlt", "Caps" };
 	static_assert(numberof(names) == numberof(ModifierState::keys), "one name per tracked key");
@@ -81,6 +80,12 @@ static std::string modifiersHeld(bool asWindowsSeesThem) {
 		if (down) text += (text.empty() ? "" : ", ") + std::string(names[i]);
 	}
 	return text.empty() ? "none" : text;
+}
+
+// Both views only when they differ: a key stuck on one side, or a key we eat (e.g. Caps used as a modifier)
+static std::string modifiers() {
+	const std::string seen = modifiersHeld(false), windows = modifiersHeld(true);
+	return seen == windows ? seen : "seen: " + seen + "  ·  Windows: " + windows;
 }
 
 static std::string lastKey() {
@@ -95,20 +100,19 @@ static std::string foregroundWindow() {
 	WCHAR title[128] = L"", className[128] = L"";
 	GetWindowTextW(hWnd, title, numberof(title));
 	GetClassNameW(hWnd, className, numberof(className));
-	return format("%s, class %s%s", toUtf8(title).c_str(), toUtf8(className).c_str(),
-		ForegroundWindow::isRemoteDesktop() ? " (remote desktop)" : "");
+	return format("%s, class %s", toUtf8(title).c_str(), toUtf8(className).c_str());
 }
 
 static std::vector<Line> lines() {
 	return {
-		{ "About" },
 		{ "RoxxorTool", buildText() },
 		{ "Source code", REPOSITORY_URL, true },
 		{ "" },
-		{ "Debugging" },
-		{ "Admin", isElevated() ? "yes" : "no" },
-		{ "Modifiers (Windows)", modifiersHeld(true) },
-		{ "Modifiers (seen)", modifiersHeld(false) },
+		// Remote desktop is the state the shortcuts go by, which skips some windows (e.g. the Alt+Tab switcher): it can
+		// differ from the foreground window
+		{ "Status", format("Elevated: %s | In remote desktop app: %s", isElevated() ? "yes" : "no",
+			ForegroundWindow::isRemoteDesktop() ? "yes" : "no") },
+		{ "Modifiers held", modifiers() },
 		{ "Last pressed key", lastKey() },
 		{ "Foreground window", foregroundWindow() },
 	};
@@ -145,22 +149,17 @@ static void paint(HWND hWnd) {
 		HFONT font = Ui::createSystemFont(dpi);
 		HGDIOBJ previousFont = SelectObject(dc, font);
 		int top = scale(PADDING, dpi);
+		const int left = scale(PADDING, dpi), right = rect.right - scale(PADDING, dpi);
 		for (const Line& line : lines()) {
 			const int bottom = top + scale(LINE_HEIGHT, dpi);
-			if (line.value.empty()) {
-				// Section title
-				drawText(dc, line.label, { scale(PADDING, dpi), top, rect.right - scale(PADDING, dpi), bottom }, accentColor);
-			}
-			else {
-				const RECT label = { scale(PADDING, dpi), top, scale(PADDING + LABEL_WIDTH, dpi), bottom };
-				const RECT value = { label.right, top, rect.right - scale(PADDING, dpi), bottom };
-				drawText(dc, line.label, label, dimmedColor);
-				drawText(dc, line.value, value, line.isLink ? accentColor : textColor);
-				if (line.isLink) {
-					SIZE size = {};
-					GetTextExtentPoint32A(dc, line.value.c_str(), int(line.value.size()), &size); // the link is ASCII
-					linkRect = { value.left, top, value.left + size.cx, bottom };
-				}
+			const RECT label = { left, top, left + scale(LABEL_WIDTH, dpi), bottom };
+			const RECT value = { label.right, top, right, bottom };
+			drawText(dc, line.label, label, dimmedColor);
+			drawText(dc, line.value, value, line.isLink ? accentColor : textColor);
+			if (line.isLink) {
+				SIZE size = {};
+				GetTextExtentPoint32A(dc, line.value.c_str(), int(line.value.size()), &size); // the link is ASCII
+				linkRect = { value.left, top, value.left + size.cx, bottom };
 			}
 			top = bottom;
 		}
