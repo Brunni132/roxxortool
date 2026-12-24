@@ -109,6 +109,27 @@ static bool sendHeldBackKey() {
 	return true;
 }
 
+// Players that read the media keys from the keyboard device in the background, where the keys we send can't reach them
+// (they only get them when focused): they get the command directly, from the first one of these found
+static constexpr const char* MEDIA_PLAYER_CLASSES[] = { "PotPlayer64" };
+
+// Play/pause, stop, previous or next track: to a player above if one is open, otherwise as a key, which Windows passes to
+// the focused app, then to the media session of the media flyout
+static void sendMediaKey(BYTE vkCode) {
+	for (const char* className : MEDIA_PLAYER_CLASSES) {
+		if (HWND player = FindWindowA(className, NULL)) {
+			const short command = vkCode == VK_MEDIA_STOP ? APPCOMMAND_MEDIA_STOP
+				: vkCode == VK_MEDIA_PREV_TRACK ? APPCOMMAND_MEDIA_PREVIOUSTRACK
+				: vkCode == VK_MEDIA_NEXT_TRACK ? APPCOMMAND_MEDIA_NEXTTRACK
+				: APPCOMMAND_MEDIA_PLAY_PAUSE;
+			// Posted: a busy player mustn't block the hook. As from a key (FAPPCOMMAND_KEY is 0), with no button held.
+			PostMessage(player, WM_APPCOMMAND, WPARAM(player), MAKELPARAM(0, command | FAPPCOMMAND_KEY));
+			return;
+		}
+	}
+	kbdpress(vkCode);
+}
+
 static BYTE lastPress;
 BYTE KbdHook::lastKeyPress() { return lastPress; }
 
@@ -346,7 +367,7 @@ static LRESULT processKey(int nCode, WPARAM wParam, LPARAM lParam) {
 	const bool mediaMode = mediaKeysMode && pressed.matches(0, Mod::Shift);
 	// Like everywhere, only presses are eaten here; their releases are eaten in LowLevelKeyboardProc
 	if (mediaMode && isDown && nKey == VK_SPACE) {
-		kbdpress(VK_MEDIA_PLAY_PAUSE);
+		sendMediaKey(VK_MEDIA_PLAY_PAUSE);
 		return 1;
 	}
 	if (mediaMode && isDown && nKey >= 'A' && nKey <= 'Z') {
@@ -376,19 +397,19 @@ static LRESULT processKey(int nCode, WPARAM wParam, LPARAM lParam) {
 		return 1;
 	}
 	if (mediaShortcutPressed(config.stopMediaWith)) {
-		kbdpress(VK_MEDIA_STOP);
+		sendMediaKey(VK_MEDIA_STOP);
 		return 1;
 	}
 	if (mediaShortcutPressed(config.previousTrackWith)) {
-		kbdpress(VK_MEDIA_PREV_TRACK);
+		sendMediaKey(VK_MEDIA_PREV_TRACK);
 		return 1;
 	}
 	if (mediaShortcutPressed(config.nextTrackWith)) {
-		kbdpress(VK_MEDIA_NEXT_TRACK);
+		sendMediaKey(VK_MEDIA_NEXT_TRACK);
 		return 1;
 	}
 	if (mediaShortcutPressed(config.playPauseWith)) {
-		kbdpress(VK_MEDIA_PLAY_PAUSE);
+		sendMediaKey(VK_MEDIA_PLAY_PAUSE);
 		return 1;
 	}
 
